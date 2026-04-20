@@ -56,23 +56,21 @@ Task 4 (Peripheral I/O Task) is the sole Reader — woken by `signal()` to execu
 
 ## State Diagram
 
-```
-           EV_VIBRATION (Task 2)
-┌────────────────────────────────────────┐
-│                                        ▼
-│                              [ST_ALARM_VIBRATION]
-│                                        │ EV_RFID_VALID
-│                                        ▼
-[ST_LOCKED] ──EV_RFID_VALID──→ [ST_UNLOCKED]
-    ▲                                    │
-    │                        EV_DOOR_CLOSED│  EV_TIMEOUT
-    │                                    ▼       ▼
-    │                               [ST_LOCKED] [ST_ALARM_TIMEOUT]
-    │                                                │ EV_DOOR_CLOSED
-    └────────────────────────────────────────────────┘
+```mermaid
+stateDiagram-v2
+    [*] --> ST_LOCKED
+
+    ST_LOCKED --> ST_UNLOCKED : EV_RFID_VALID (Task 3)
+    ST_LOCKED --> ST_ALARM_VIBRATION : EV_VIBRATION (Task 2)
+
+    ST_UNLOCKED --> ST_LOCKED : EV_DOOR_CLOSED (Task 3)
+    ST_UNLOCKED --> ST_ALARM_TIMEOUT : EV_TIMEOUT (Task 3)
+
+    ST_ALARM_VIBRATION --> ST_UNLOCKED : EV_RFID_VALID (Task 3)
+    ST_ALARM_TIMEOUT --> ST_LOCKED : EV_DOOR_CLOSED (Task 3)
 ```
 
-> The two alarm exit paths **never cross**: vibration alarm exits right (card scan only), timeout alarm exits down (door close only).
+> The two alarm exit paths **never cross**: vibration alarm cleared by card scan only, timeout alarm cleared by door close only.
 
 ---
 
