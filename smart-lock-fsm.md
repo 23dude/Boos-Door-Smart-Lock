@@ -6,7 +6,7 @@ The FSM is **not** purely centralized in Task 3. Under the dual-stream architect
 
 | Writer | Responsible Transitions | Mechanism |
 |--------|------------------------|-----------|
-| **Task 2 (FFT Task)** | ST_LOCKED → ST_ALARM (vibration exceeded) | `lock()` → update `system_state` → `signal()` |
+| **Task 2 (FFT Task)** | ST_LOCKED → ST_ALARM_VIBRATION (vibration exceeded) | `lock()` → update `system_state` → `signal()` |
 | **Task 3 (FSM / Logic Task)** | All other transitions (RFID auth, reed switch, timeout) | Same as above |
 
 Task 4 (Peripheral I/O Task) is the sole Reader — woken by `signal()` to execute hardware output.
@@ -19,7 +19,8 @@ Task 4 (Peripheral I/O Task) is the sole Reader — woken by `signal()` to execu
 |-------|-------------|-----------------|
 | **`ST_LOCKED`** (default) | Locked; IMU FFT continuously running | LCD "LOCK", LED solid red |
 | **`ST_UNLOCKED`** | Unlocked; IMU paused, 10s timer started | LCD "OPEN", LED solid green, Servo unlocked |
-| **`ST_ALARM`** | Alarm; buzzer sounding, LED flashing | LCD "WARN", LED flashing red, Buzzer ON |
+| **`ST_ALARM_VIBRATION`** | Vibration alarm; cleared only by card scan | LCD "WARN", LED flashing red, Buzzer ON |
+| **`ST_ALARM_TIMEOUT`** | Timeout alarm; cleared only by closing door | LCD "WARN", LED flashing red, Buzzer ON |
 
 ---
 
@@ -39,77 +40,114 @@ Task 4 (Peripheral I/O Task) is the sole Reader — woken by `signal()` to execu
 | Current State | Event | Next State | Writer | Task 4 Actions |
 |--------------|-------|-----------|--------|----------------|
 | ST_LOCKED | EV_RFID_VALID | **ST_UNLOCKED** | Task 3 | Servo unlock, LED green, LCD "OPEN", start 10s timer, pause FFT |
-| ST_LOCKED | EV_VIBRATION | **ST_ALARM** | Task 2 | LED flash red, Buzzer ON, LCD "WARN" |
+| ST_LOCKED | EV_VIBRATION | **ST_ALARM_VIBRATION** | Task 2 | LED flash red, Buzzer ON, LCD "WARN" |
 | ST_UNLOCKED | EV_DOOR_CLOSED | **ST_LOCKED** | Task 3 | Servo lock, LED red, LCD "LOCK", cancel timer, resume FFT |
-| ST_UNLOCKED | EV_TIMEOUT | **ST_ALARM** | Task 3 | LED flash red, Buzzer ON, LCD "WARN" |
-| ST_ALARM | EV_RFID_VALID | **ST_UNLOCKED** | Task 3 | Buzzer OFF, Servo unlock, LED green, LCD "OPEN", start 10s timer |
-| ST_ALARM | EV_DOOR_CLOSED | **ST_LOCKED** | Task 3 | Buzzer OFF, Servo lock (timeout alarm cleared), LED red, LCD "LOCK" |
+| ST_UNLOCKED | EV_TIMEOUT | **ST_ALARM_TIMEOUT** | Task 3 | LED flash red, Buzzer ON, LCD "WARN" |
+| ST_ALARM_VIBRATION | EV_RFID_VALID | **ST_UNLOCKED** | Task 3 | Buzzer OFF, Servo unlock, LED green, LCD "OPEN", start 10s timer |
+| ST_ALARM_VIBRATION | EV_DOOR_CLOSED | **(ignored)** | — | — |
+| ST_ALARM_TIMEOUT | EV_DOOR_CLOSED | **ST_LOCKED** | Task 3 | Buzzer OFF, Servo lock, LED red, LCD "LOCK", resume FFT |
+| ST_ALARM_TIMEOUT | EV_RFID_VALID | **(ignored)** | — | — |
 
-> **Design Note**: ST_ALARM has two exit paths:
-> - **Vibration alarm**: cleared only by `EV_RFID_VALID` (card scan to authenticate)
-> - **Timeout alarm**: cleared only by `EV_DOOR_CLOSED` (door physically closed)
->
-> A single `ST_ALARM` state with both exit paths is sufficient for this project. Could be extended to `ST_ALARM_VIBRATION` / `ST_ALARM_TIMEOUT` sub-states if needed.
+> **Design Note**: The two alarm sub-states have **fully exclusive and dedicated** exit paths:
+> - **`ST_ALARM_VIBRATION`**: Only `EV_RFID_VALID` (card scan) can clear it. `EV_DOOR_CLOSED` is ignored — prevents an intruder from clearing the alarm by simply opening and re-closing the door.
+> - **`ST_ALARM_TIMEOUT`**: Only `EV_DOOR_CLOSED` (physically closing the door) can clear it. `EV_RFID_VALID` is ignored — forces the user to go close the door themselves.
 
 ---
 
 ## State Diagram
 
 ```
-                    EV_VIBRATION (Task 2)
-         ┌─────────────────────────────────┐
-         │                                 ▼
-    [ST_LOCKED] ──EV_RFID_VALID──→ [ST_UNLOCKED]
-         ▲                                 │
-         │                    EV_DOOR_CLOSED│  EV_TIMEOUT
-         │                                 │       │
-         │                                 ▼       ▼
-         │                            [ST_ALARM]
-         │                           /           \
-         │          EV_RFID_VALID ──┘             └── EV_DOOR_CLOSED
-         │                │                                │
-         └────────────────┘                                │
-              (→ ST_UNLOCKED)                     (→ ST_LOCKED)
+           EV_VIBRATION (Task 2)
+┌────────────────────────────────────────┐
+│                                        ▼
+│                              [ST_ALARM_VIBRATION]
+│                                        │ EV_RFID_VALID
+│                                        ▼
+[ST_LOCKED] ──EV_RFID_VALID──→ [ST_UNLOCKED]
+    ▲                                    │
+    │                        EV_DOOR_CLOSED│  EV_TIMEOUT
+    │                                    ▼       ▼
+    │                               [ST_LOCKED] [ST_ALARM_TIMEOUT]
+    │                                                │ EV_DOOR_CLOSED
+    └────────────────────────────────────────────────┘
 ```
+
+> The two alarm exit paths **never cross**: vibration alarm exits right (card scan only), timeout alarm exits down (door close only).
 
 ---
 
 ## Implementation Skeleton (C)
 
 ```c
-// Task 3: FSM / Logic Task (handles RFID and Reed Switch)
+// Task 3: FSM / Logic Task (called periodically by EDF scheduler — no while(1))
+// Handles three events: EV_RFID_VALID, EV_DOOR_CLOSED, EV_TIMEOUT
+
+static uint32_t unlock_time   = 0;  // Timestamp when ST_UNLOCKED was entered
+static uint32_t debounce_time = 0;  // Timestamp when debounce started
+static uint8_t  debouncing    = 0;  // Currently in debounce window
+
 void fsm_task(void) {
-    while (1) {
-        // Wait for RFID event
-        P(s_rfid);
+
+    // ── Event 1: EV_RFID_VALID (non-blocking check) ──────────────────
+    if (try_P(s_rfid)) {  // Only enters if a new UID is available
         __disable_irq();
         uint32_t uid = queue_get(&uid_queue);
         __enable_irq();
 
-        l_lock(&state_lock);
-        system_state_t current = system_state;
-        l_unlock(&state_lock);
-
-        if (!validate_uid(uid)) continue;  // Invalid card, ignore
-
-        // EV_RFID_VALID
-        l_lock(&state_lock);
-        switch (current) {
-            case ST_LOCKED:
-            case ST_ALARM:
-                system_state = ST_UNLOCKED;
-                state_changed_flag = 1;
-                break;
-            default: break;
+        if (validate_uid(uid)) {
+            l_lock(&state_lock);
+            switch (system_state) {
+                case ST_LOCKED:
+                case ST_ALARM_VIBRATION:   // Vibration alarm: card scan valid
+                    system_state = ST_UNLOCKED;
+                    unlock_time  = get_tick();
+                    state_changed_flag = 1;
+                    break;
+                case ST_ALARM_TIMEOUT:     // Timeout alarm: card scan ignored
+                default: break;
+            }
+            cond_signal(&state_cv);
+            l_unlock(&state_lock);
         }
-        cond_signal(&state_cv);
-        l_unlock(&state_lock);
-
-        // This task also handles door_closed_flag detection and timer
     }
+
+    // ── Event 2: EV_DOOR_CLOSED (50ms debounce) ──────────────────────
+    if (door_closed_flag) {
+        if (!debouncing) {
+            debouncing    = 1;
+            debounce_time = get_tick();
+        } else if (get_tick() - debounce_time >= 50) {
+            door_closed_flag = 0;
+            debouncing       = 0;
+
+            l_lock(&state_lock);
+            switch (system_state) {
+                case ST_UNLOCKED:
+                case ST_ALARM_TIMEOUT:     // Timeout alarm: door close valid
+                    system_state = ST_LOCKED;
+                    state_changed_flag = 1;
+                    break;
+                case ST_ALARM_VIBRATION:   // Vibration alarm: door close ignored
+                default: break;
+            }
+            cond_signal(&state_cv);
+            l_unlock(&state_lock);
+        }
+    } else {
+        debouncing = 0;  // Reset debounce if door reopens
+    }
+
+    // ── Event 3: EV_TIMEOUT (10s timer) ──────────────────────────────
+    l_lock(&state_lock);
+    if (system_state == ST_UNLOCKED && get_tick() - unlock_time >= 10000) {
+        system_state = ST_ALARM_TIMEOUT;
+        state_changed_flag = 1;
+        cond_signal(&state_cv);
+    }
+    l_unlock(&state_lock);
 }
 
-// Task 2: FFT Task (directly writes ST_ALARM)
+// Task 2: FFT Task (directly writes ST_ALARM_VIBRATION)
 void fft_task(void) {
     while (1) {
         P(s_imu);
@@ -117,7 +155,7 @@ void fft_task(void) {
         if (fft_result > THRESHOLD) {
             l_lock(&state_lock);
             if (system_state == ST_LOCKED) {  // Only trigger alarm when locked
-                system_state = ST_ALARM;
+                system_state = ST_ALARM_VIBRATION;
                 state_changed_flag = 1;
                 cond_signal(&state_cv);
             }
