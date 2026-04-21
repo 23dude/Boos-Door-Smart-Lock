@@ -145,11 +145,19 @@ void fsm_task(void) {
     l_unlock(&state_lock);
 }
 
-// Task 2: FFT Task (directly writes ST_ALARM_VIBRATION)
+// Task 2: FFT Task (event-driven blocking — while(1) + blocking P(s_imu), NOT EDF periodic)
+// Woken by PIT ISR via V(s_imu); sleeps most of the time waiting in Block Queue.
 void fft_task(void) {
     while (1) {
-        P(s_imu);
-        // ... extract data, compute FFT ...
+        P(s_imu);               // Block until PIT ISR fires V(s_imu)
+
+        // Snapshot history_buffer under lock, then compute outside the lock
+        l_lock(&buffer_lock);
+        memcpy(fft_in, history_buffer, sizeof(history_buffer));
+        l_unlock(&buffer_lock); // Release immediately — FFT runs lock-free
+
+        compute_fft(fft_in);
+
         if (fft_result > THRESHOLD) {
             l_lock(&state_lock);
             if (system_state == ST_LOCKED) {  // Only trigger alarm when locked
