@@ -51,7 +51,26 @@ While building the project, we learned that:
 
 ## System Overview
 
-The diagram below shows how data flows from the hardware sensors, through the interrupt handlers and scheduler-managed tasks, to the output peripherals.
+The system runs three interrupt handlers (ISRs) that quickly capture hardware events, and four concurrent tasks that process the data and drive the outputs.
+
+**Interrupt Handlers (ISRs):**
+
+| ISR | Trigger | Action |
+|-----|---------|--------|
+| **PIT ISR** | 100 Hz timer | Samples the IMU and enqueues into `sample_queue` |
+| **SPI ISR** | RFID card detected | Reads the card UID and enqueues into `uid_queue` |
+| **GPIO ISR** | Reed switch edge | Sets `door_closed_flag` |
+
+**Tasks:**
+
+| Task | Role |
+|------|------|
+| **Task 1 — Buffer Update** | Collects new samples into the shared history buffer |
+| **Task 2 — FFT Analysis** | Detects abnormal vibration via frequency analysis |
+| **Task 3 — State Machine** | Validates RFID, tracks door closure and timeouts |
+| **Task 4 — Output Driver** | Updates the LCD, LED strip, servo motor, and buzzer |
+
+The diagram below shows how data flows from the hardware sensors, through the interrupt handlers and tasks, to the output peripherals.
 
 ```mermaid
 flowchart TD
