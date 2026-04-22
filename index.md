@@ -163,7 +163,35 @@ Before diving into the details, here is how the system's shared-memory interacti
 | **Producer-Consumer** | ISR → Task handoff via `sample_queue` / `uid_queue`; Task 1 → Task 2 handoff via `history_buffer` | Single semaphore + drop-on-full for ISR → Task; Blocking Lock + Snapshot for Task → Task |
 | **Readers-Writers** | Task 2 and Task 3 (Writers) ↔ Task 4 (Reader) over `system_state` | Blocking Lock + Condition Variable |
 
-*(Hardware schematic: coming soon)*
+### Hardware
+
+The FRDM-KL46Z is the controller. Peripherals are split into two power domains: low-current components share the board's 3.3 V rail, while high-current components (servo, buzzer, LED strip) are driven from an external 5 V supply with a common ground.
+
+**Pin assignments:**
+
+| Component | KL46Z Pin | Arduino | Protocol / Function | Notes |
+|-----------|-----------|---------|---------------------|-------|
+| IMU (MMA8451Q) | — | — | I²C (onboard) | Accelerometer used for vibration FFT |
+| LCD | — | — | onboard | Status display |
+| **RFID MOSI** | PTD6 | D11 | SPI1 MOSI | |
+| **RFID MISO** | PTD7 | D12 | SPI1 MISO | |
+| **RFID SCK** | PTD5 | D13 | SPI1 SCK | Shares the onboard green LED — it blinks during card scans, which is expected |
+| **RFID CS / SS** | PTD4 | D10 | GPIO | |
+| **RFID IRQ** | PTA13 | D8 | GPIO edge interrupt | Port A edge-trigger capable |
+| **Reed Switch** | PTC9 | D7 | GPIO edge interrupt | Port C edge-trigger; needs software pull-up |
+| **Servo (PWM)** | PTA5 | D5 | `TPM0_CH2` | 50 Hz PWM |
+| **Buzzer (PWM gate)** | PTA12 | D3 | `TPM1_CH0` | 2 kHz alarm tone, driven through a MOSFET |
+| **LED Strip (WS2812B data)** | PTE3 | — | GPIO | Reuses Lab 2's default pin and code; needs a 3.3 V → 5 V level shifter |
+
+**Power domains:**
+
+- 🟢 **3.3 V (from board):** RFID reader, Reed switch, and the onboard IMU/LCD.
+- 🔴 **External 5 V (separate supply):** Servo motor, buzzer driver, and LED strip. These must **not** draw from the board — doing so can brown out the KL46Z and reset the MCU.
+
+**Critical wiring constraint — common ground.**
+Every externally-powered component's GND must be tied back to the board's GND (e.g. J3 pin 14). Without a shared ground reference, the PWM signals from `PTA5` / `PTA12` and the data signal to the LED strip will fail silently.
+
+*(Full circuit schematic diagram: coming soon — Fritzing export)*
 
 ### Finite State Machine
 
