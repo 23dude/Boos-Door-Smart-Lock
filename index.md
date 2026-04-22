@@ -51,77 +51,71 @@ While building the project, we learned that:
 
 ## System Overview
 
-The block diagram below shows how the system's hardware sensors, ISRs, tasks, shared resources, and output peripherals interact. Each edge is labeled with its protection mechanism where applicable.
+The diagram below shows how data flows from the hardware sensors, through the interrupt handlers and scheduler-managed tasks, to the output peripherals.
 
 ```mermaid
 flowchart TD
-    %% Hardware sensors (inputs)
-    IMU["IMU Sensor<br/>(MMA8451Q)"]
+    %% Inputs
+    IMU["IMU Sensor"]
     RFID["RFID Reader"]
     REED["Reed Switch"]
 
     %% ISRs
-    PIT["PIT ISR<br/>(100Hz)"]
-    SPI["SPI ISR<br/>(RFID edge)"]
-    GPIO["GPIO ISR<br/>(Reed edge)"]
+    PIT["PIT ISR"]
+    SPI["SPI ISR"]
+    GPIO["GPIO ISR"]
 
-    %% Queues / flags (ISR-Task shared)
-    SQ["sample_queue<br/>(Ring Buffer)"]
+    %% Queues / flags
+    SQ["sample_queue"]
     UQ["uid_queue"]
     FLAG["door_closed_flag"]
 
     %% Tasks
-    T1["Task 1: Buffer Update<br/>while(1) + P(s_imu)<br/>private temp[]"]
-    T2["Task 2: FFT<br/>while(1) + P(s_imu)<br/>private fft_in[]"]
-    T3["Task 3: FSM / Logic<br/>EDF periodic + try_P()<br/>private temp_uid"]
-    T4["Task 4: Peripheral I/O<br/>Condition Variable wait()<br/>private local_state"]
+    T1["Task 1<br/>Buffer Update<br/><i>collects new samples<br/>into the history buffer</i>"]
+    T2["Task 2<br/>FFT Analysis<br/><i>detects abnormal vibration<br/>via frequency analysis</i>"]
+    T3["Task 3<br/>State Machine<br/><i>validates RFID, tracks door<br/>closure and timeouts</i>"]
+    T4["Task 4<br/>Output Driver<br/><i>updates LCD, LED,<br/>servo and buzzer</i>"]
 
-    %% Shared resources (Task-Task shared)
-    HB["history_buffer<br/>(shared buffer)"]
-    SS["system_state<br/>(shared state)"]
+    %% Shared
+    HB["history_buffer"]
+    SS["system_state"]
 
-    %% Output peripherals
+    %% Outputs
     LCD["LCD"]
     SERVO["Servo Motor"]
     LED["LED Strip"]
     BUZ["Buzzer"]
 
-    %% Hardware -> ISR
     IMU --> PIT
     RFID --> SPI
     REED --> GPIO
 
-    %% ISR -> queue/flag (V signals semaphore)
-    PIT -->|V s_imu| SQ
-    SPI -->|V s_rfid| UQ
+    PIT --> SQ
+    SPI --> UQ
     GPIO --> FLAG
 
-    %% Layer 1: ISR-Task shared, protected by __disable_irq()
-    SQ -.->|disable_irq| T1
-    UQ -.->|disable_irq| T3
-    FLAG -.-> T3
+    SQ --> T1
+    UQ --> T3
+    FLAG --> T3
 
-    %% Layer 2a: Task-Task shared, Blocking Lock + Snapshot
-    T1 -.->|Blocking Lock| HB
-    HB -.->|Lock + Snapshot| T2
+    T1 --> HB
+    HB --> T2
 
-    %% Layer 2b: Task-Task shared, Blocking Lock + Condition Variable
-    T2 -.->|Lock + signal| SS
-    T3 -.->|Lock + signal| SS
-    SS -.->|Lock + wait/signal CV| T4
+    T2 --> SS
+    T3 --> SS
+    SS --> T4
 
-    %% Task 4 -> hardware outputs
     T4 --> LCD
     T4 --> SERVO
     T4 --> LED
     T4 --> BUZ
 
-    classDef hw fill:#d9f2d9,stroke:#2e7d32,stroke-width:2px
-    classDef isr fill:#ffd6d6,stroke:#c62828,stroke-width:2px
-    classDef queue fill:#fff4cc,stroke:#b8860b
-    classDef task fill:#d6e8ff,stroke:#1565c0,stroke-width:2px
-    classDef shared fill:#ecd9ff,stroke:#6a1b9a
-    classDef io fill:#d9f2d9,stroke:#2e7d32
+    classDef hw     fill:#E8F1FA,stroke:#4A7FB0,stroke-width:1.5px,color:#1F3A5F
+    classDef isr    fill:#FBEDE4,stroke:#C97A55,stroke-width:1.5px,color:#6B3A1F
+    classDef queue  fill:#FAF3DD,stroke:#B89B4A,stroke-width:1.5px,color:#5F4A14
+    classDef task   fill:#EEF2F7,stroke:#6B7FA0,stroke-width:1.5px,color:#2C3E56
+    classDef shared fill:#F0E9F5,stroke:#8A6FA5,stroke-width:1.5px,color:#3F2A5A
+    classDef io     fill:#E6F0E8,stroke:#6B9A78,stroke-width:1.5px,color:#2A5A3A
 
     class IMU,RFID,REED hw
     class PIT,SPI,GPIO isr
@@ -133,22 +127,12 @@ flowchart TD
 
 **Legend:**
 
-- 🟢 **Hardware sensors / outputs** — physical components
-- 🔴 **ISRs** — interrupt handlers (extremely short, non-blocking)
-- 🟡 **Queues / flags** — ISR-Task shared resources
-- 🔵 **Tasks** — scheduler-managed threads, with their scheduling mode and private buffers
-- 🟣 **Shared buffers / state** — Task-Task shared resources
-
-**Edge style:**
-
-- **Solid arrow** (`→`): hardware signal or ISR wake-up (`V()` on a semaphore)
-- **Dashed arrow** (`-.->`): data flow protected by the labeled concurrency mechanism
-
-**Three-layer protection:**
-
-- **Layer 1** (ISR ↔ Task): `__disable_irq()` — protects the tiny `sample_queue` / `uid_queue` reads; the interrupt-disabled window is kept to just a few CPU cycles.
-- **Layer 2a** (Task ↔ Task, buffer): Blocking Lock + Snapshot — Task 2 copies `history_buffer` under the lock, releases immediately, and computes FFT privately.
-- **Layer 2b** (Task ↔ Task, state): Blocking Lock + Condition Variable — Task 2 and Task 3 act as Writers, Task 4 is the sole Reader; `wait()` / `signal()` give zero-spinning.
+- **Sensors** — physical inputs (IMU, RFID reader, reed switch)
+- **ISRs** — tiny interrupt handlers that quickly buffer incoming data
+- **Queues / flags** — handoff points between interrupts and tasks
+- **Tasks** — four concurrent workers, each responsible for one job
+- **Shared resources** — the history buffer and the global system state
+- **Outputs** — peripherals the user sees and hears
 
 *(Video: coming soon)*
 
