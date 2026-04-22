@@ -18,7 +18,7 @@ The Markdown interface is easy, but if you would like to do something different 
 
 *Your website must have the following headlines (do not change them)*
 
-# A very catchy title
+# Smart Lock System
 
 ## Introduction
 
