@@ -167,7 +167,7 @@ Before diving into the details, here is how the system's shared-memory interacti
 
 ### Finite State Machine
 
-The system is governed by a 4-state finite state machine with a **dual-writer** design: Task 2 (FFT) writes `ST_ALARM_VIBRATION` directly when abnormal vibration is detected, while Task 3 (FSM / Logic) handles every other transition. Both writers acquire `state_lock` before updating `system_state` and then `signal()` Task 4 to drive the hardware.
+The system has 4 states. The two writers identified above split the work by **scope**: Task 2 writes only `ST_ALARM_VIBRATION` — the vibration alarm goes directly from FFT detection to the state machine without routing through Task 3. Task 3 handles every other transition (RFID authentication, door closure, timeout).
 
 ```mermaid
 stateDiagram-v2
