@@ -189,25 +189,31 @@ This dedicated-exit design was the direct result of identifying a security flaw 
 
 ### Concurrency Architecture
 
-The system shares memory across three interrupt handlers and four concurrent tasks. Rather than applying one coarse protection scheme everywhere, we match each sharing pattern with the lightest mechanism that still guarantees correctness.
+#### How do ISRs safely hand off data to tasks?
 
-**The ISR Golden Rule.** An ISR can never call `P()`, `wait()`, or `lock()` — if it blocks, the scheduler cannot preempt it, and the system deadlocks instantly. ISRs only ever enqueue data and call `V()`.
+- An ISR can never call `P()` or `lock()` — if the queue is full and the ISR blocks waiting for a consumer, the consumer can never be scheduled to free space, causing an immediate deadlock. So the ISR simply **discards** new samples when the queue is full instead of waiting.
+- The consuming task briefly calls `__disable_irq()` only while copying the queue into a private `temp` array — a window of a few CPU cycles. This implements the **Non-Preemptive Protocol (NPP)**, which eliminates Priority Inversion at the ISR-Task boundary for free.
+- The semaphore `s_imu` (or `s_rfid`) keeps only the "prevent empty read" role from the standard Producer-Consumer model; the "prevent overflow" semaphore is dropped entirely so the ISR never blocks.
 
-**Layer 1 — ISR ↔ Task (small queues):** `__disable_irq()` + Semaphore.
-The interrupt handler pushes one sample into a small ring buffer and signals a semaphore. The consuming task briefly disables interrupts **only while copying the queue into a private `temp` array** — a window of a few CPU cycles. Because interrupts are globally disabled here, this also implements the **Non-Preemptive Protocol (NPP)**, which eliminates Priority Inversion at its root.
+#### How do two tasks share a large buffer without blocking each other?
 
-**Layer 2a — Task ↔ Task (large buffer):** Blocking Lock + Snapshot.
-Task 2 must read the entire `history_buffer` (thousands of samples) to run an FFT. Holding the lock across the whole computation would starve Task 1, so instead Task 2 takes a snapshot under the lock and releases immediately:
+- Letting the ISR protect `history_buffer` directly with `__disable_irq()` would disable all interrupts for the full FFT copy — potentially milliseconds — and cause the system to miss RFID swipes and reed-switch events. Instead, a small intermediate `temp` array lets Task 1 do the transfer in a few CPU cycles.
+- Task 2 acquires the lock only long enough to `memcpy` a **snapshot** of `history_buffer` into its private `fft_in`, then releases immediately:
 
-```c
-l_lock(&buffer_lock);
-memcpy(fft_in, history_buffer, sizeof(history_buffer));
-l_unlock(&buffer_lock);   // released in microseconds
-compute_fft(fft_in);      // heavy work happens outside the lock
-```
+  ```c
+  l_lock(&buffer_lock);
+  memcpy(fft_in, history_buffer, sizeof(history_buffer));
+  l_unlock(&buffer_lock);   // released in microseconds
+  compute_fft(fft_in);      // heavy work happens outside the lock
+  ```
 
-**Layer 2b — Task ↔ Task (shared state):** Blocking Lock + Condition Variable.
-Task 4 (the Reader) only needs to run when `system_state` actually changes. Instead of polling, it calls `wait()` on a condition variable, atomically releasing the lock and going to sleep. Task 2 and Task 3 (the Writers) call `signal()` after updating the state. This gives **zero-spinning** — Task 4 consumes no CPU until something actually happens.
+- Using a **blocking** lock (not a spinlock) means whichever task loses the race sleeps in the block queue instead of burning CPU — achieving zero spinning during contention.
+
+#### How does the Reader avoid polling for state changes?
+
+- Without a condition variable, Task 4 would have to repeatedly wake, acquire the lock, check whether `system_state` changed, and release it — an implicit form of spinning that wastes CPU even when nothing has happened.
+- By calling `wait()` on a condition variable, Task 4 atomically releases the lock and enters the block queue, consuming zero CPU until a Writer (Task 2 or Task 3) calls `signal()`.
+- After being signaled, Task 4 copies `system_state` into a local snapshot and releases the lock before driving the LCD, servo, and buzzer — keeping the critical section to a single copy while the slow hardware I/O runs outside.
 
 ### Scheduling Strategy
 
