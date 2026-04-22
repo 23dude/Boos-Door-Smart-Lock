@@ -219,6 +219,7 @@ This dedicated-exit design was the direct result of identifying a security flaw 
 - Task 2 then acquires the lock only long enough to `memcpy` a **snapshot** of `history_buffer` into its private `fft_in`, then releases immediately:
 
   ```c
+  // Task 2 — FFT (the consumer)
   l_lock(&buffer_lock);
   memcpy(fft_in, history_buffer, sizeof(history_buffer));
   l_unlock(&buffer_lock);   // released in microseconds
