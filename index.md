@@ -37,10 +37,108 @@ While building the project, we learned that:
 - Holding a lock through heavy work (FFT, I/O) blocks everyone else — the solution is to copy a snapshot, release the lock, then do the slow part in private.
 - System design must be as precise as possible from the beginning to prevent concurrency bugs.
 
-## System Overview 
-- Include a flow chart/block diagram of the system, showing how components interact. This diagram could potentially be replaced by \textit{very} clear writing.
-- Please fill this in by the project check-in date (Apr 21st)  
-- Video: After the overview is a good place to embed the video. The video is not required by the check-in date. 
+## System Overview
+
+The block diagram below shows how the system's hardware sensors, ISRs, tasks, shared resources, and output peripherals interact. Each edge is labeled with its protection mechanism where applicable.
+
+```mermaid
+flowchart TD
+    %% Hardware sensors (inputs)
+    IMU["IMU Sensor<br/>(MMA8451Q)"]
+    RFID["RFID Reader"]
+    REED["Reed Switch"]
+
+    %% ISRs
+    PIT["PIT ISR<br/>(100Hz)"]
+    SPI["SPI ISR<br/>(RFID edge)"]
+    GPIO["GPIO ISR<br/>(Reed edge)"]
+
+    %% Queues / flags (ISR-Task shared)
+    SQ["sample_queue<br/>(Ring Buffer)"]
+    UQ["uid_queue"]
+    FLAG["door_closed_flag"]
+
+    %% Tasks
+    T1["Task 1: Buffer Update<br/>while(1) + P(s_imu)<br/>private temp[]"]
+    T2["Task 2: FFT<br/>while(1) + P(s_imu)<br/>private fft_in[]"]
+    T3["Task 3: FSM / Logic<br/>EDF periodic + try_P()<br/>private temp_uid"]
+    T4["Task 4: Peripheral I/O<br/>Condition Variable wait()<br/>private local_state"]
+
+    %% Shared resources (Task-Task shared)
+    HB["history_buffer<br/>(shared buffer)"]
+    SS["system_state<br/>(shared state)"]
+
+    %% Output peripherals
+    LCD["LCD"]
+    SERVO["Servo Motor"]
+    LED["LED Strip"]
+    BUZ["Buzzer"]
+
+    %% Hardware -> ISR
+    IMU --> PIT
+    RFID --> SPI
+    REED --> GPIO
+
+    %% ISR -> queue/flag (V signals semaphore)
+    PIT -->|V s_imu| SQ
+    SPI -->|V s_rfid| UQ
+    GPIO --> FLAG
+
+    %% Layer 1: ISR-Task shared, protected by __disable_irq()
+    SQ -.->|disable_irq| T1
+    UQ -.->|disable_irq| T3
+    FLAG -.-> T3
+
+    %% Layer 2a: Task-Task shared, Blocking Lock + Snapshot
+    T1 -.->|Blocking Lock| HB
+    HB -.->|Lock + Snapshot| T2
+
+    %% Layer 2b: Task-Task shared, Blocking Lock + Condition Variable
+    T2 -.->|Lock + signal| SS
+    T3 -.->|Lock + signal| SS
+    SS -.->|Lock + wait/signal CV| T4
+
+    %% Task 4 -> hardware outputs
+    T4 --> LCD
+    T4 --> SERVO
+    T4 --> LED
+    T4 --> BUZ
+
+    classDef hw fill:#d9f2d9,stroke:#2e7d32,stroke-width:2px
+    classDef isr fill:#ffd6d6,stroke:#c62828,stroke-width:2px
+    classDef queue fill:#fff4cc,stroke:#b8860b
+    classDef task fill:#d6e8ff,stroke:#1565c0,stroke-width:2px
+    classDef shared fill:#ecd9ff,stroke:#6a1b9a
+    classDef io fill:#d9f2d9,stroke:#2e7d32
+
+    class IMU,RFID,REED hw
+    class PIT,SPI,GPIO isr
+    class SQ,UQ,FLAG queue
+    class T1,T2,T3,T4 task
+    class HB,SS shared
+    class LCD,SERVO,LED,BUZ io
+```
+
+**Legend:**
+
+- 🟢 **Hardware sensors / outputs** — physical components
+- 🔴 **ISRs** — interrupt handlers (extremely short, non-blocking)
+- 🟡 **Queues / flags** — ISR-Task shared resources
+- 🔵 **Tasks** — scheduler-managed threads, with their scheduling mode and private buffers
+- 🟣 **Shared buffers / state** — Task-Task shared resources
+
+**Edge style:**
+
+- **Solid arrow** (`→`): hardware signal or ISR wake-up (`V()` on a semaphore)
+- **Dashed arrow** (`-.->`): data flow protected by the labeled concurrency mechanism
+
+**Three-layer protection:**
+
+- **Layer 1** (ISR ↔ Task): `__disable_irq()` — protects the tiny `sample_queue` / `uid_queue` reads; the interrupt-disabled window is kept to just a few CPU cycles.
+- **Layer 2a** (Task ↔ Task, buffer): Blocking Lock + Snapshot — Task 2 copies `history_buffer` under the lock, releases immediately, and computes FFT privately.
+- **Layer 2b** (Task ↔ Task, state): Blocking Lock + Condition Variable — Task 2 and Task 3 act as Writers, Task 4 is the sole Reader; `wait()` / `signal()` give zero-spinning.
+
+*(Video: coming soon)*
 
 ## System Description 
 - Explain how your system/software works. This should be at an appropriate level of detail to allow us to evaluate design decisions. Feel free to include code snippets where appropriate. Projects with additional hardware must include a schematic.
