@@ -160,8 +160,8 @@ Before diving into the details, here is how the system's shared-memory interacti
 
 | Textbook Pattern | Where it appears in the system | How we solved it |
 |------------------|-------------------------------|------------------|
-| **Producer-Consumer** | ISR → Task via `sample_queue` / `uid_queue` (Layer 1); Task 1 → Task 2 via `history_buffer` (Layer 2a) | Single semaphore + drop-on-full at Layer 1; Blocking Lock + Snapshot at Layer 2a |
-| **Readers-Writers** | Task 2 and Task 3 (Writers) ↔ Task 4 (Reader) over `system_state` (Layer 2b) | Blocking Lock + Condition Variable |
+| **Producer-Consumer** | ISR → Task handoff via `sample_queue` / `uid_queue`; Task 1 → Task 2 handoff via `history_buffer` | Single semaphore + drop-on-full for ISR → Task; Blocking Lock + Snapshot for Task → Task |
+| **Readers-Writers** | Task 2 and Task 3 (Writers) ↔ Task 4 (Reader) over `system_state` | Blocking Lock + Condition Variable |
 
 *(Hardware schematic: coming soon)*
 
