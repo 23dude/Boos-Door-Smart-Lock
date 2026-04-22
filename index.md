@@ -204,18 +204,25 @@ Task 4 (the Reader) only needs to run when `system_state` actually changes. Inst
 
 ### Scheduling Strategy
 
-Each task runs under the scheduling model best suited to its workload, rather than forcing all four tasks into a single pattern.
+Our system maps cleanly onto the **mixed-scheduling** architecture supported by our Lab 5 EDF scheduler: real-time tasks live in the RT queue and are strictly protected by EDF, while non-real-time tasks live in the general queue and run on a best-effort basis whenever the CPU is idle.
 
-| Task | Scheduling Model | Reason |
-|------|------------------|--------|
-| **Task 3** (FSM / Logic) | **EDF periodic**, no `while(1)`, uses `try_P()` | The only task with a hard deadline (the 10-second unlock timeout). EDF guarantees the timeout event is checked on time regardless of the other tasks' load. |
-| **Task 1** (Buffer Update) | `while(1)` + blocking `P(s_imu)` | Pure event-driven — only runs when the PIT ISR delivers new data. Blocking sleep uses zero CPU between samples. |
-| **Task 2** (FFT) | `while(1)` + blocking `P(s_imu)` | Same as Task 1 — tied to IMU sample availability. |
-| **Task 4** (Output Driver) | Condition Variable `wait()` | Only needs to run when `system_state` changes. `wait()` gives precise wake-up without polling. |
+**Real-Time Task (RT queue, EDF-scheduled):**
 
-**Why Task 3 has no `while(1)`.** EDF schedules periodic tasks with known periods and deadlines; it expects each invocation to run to completion and return. A task with its own `while(1)` that blocks on `P()` takes itself out of the scheduler's control — the two models are mutually exclusive. Task 3 therefore uses `try_P()` (non-blocking): each EDF invocation checks whether a new UID is available, processes it if so, and returns to the scheduler.
+| Task | Why RT |
+|------|--------|
+| **Task 3 — FSM / Logic** | The **only RT task** in the system. It must enforce the 10-second unlock timeout and the 50ms reed-switch debounce, both of which are hard deadlines. EDF wakes it periodically; the function has no `while(1)` and uses `try_P()` to check events before returning immediately. |
 
-The three non-EDF tasks still benefit from the scheduler (they need the Block Queue to sleep safely on semaphores and condition variables), but they are driven by **events** rather than **periodic deadlines**.
+**Non-Real-Time Tasks (general queue, event-driven blocking):**
+
+| Task | Why NRT |
+|------|---------|
+| **Task 1 — Buffer Update** | Moves data out of the ISR, but the `sample_queue` ring buffer already absorbs bursts, so no hard deadline is needed. Uses `while(1)` + blocking `P(s_imu)` and sleeps in the Wait Queue between samples. |
+| **Task 2 — FFT** | Batch computation over thousands of samples — takes several milliseconds and has no millisecond-level deadline. Same `while(1)` + blocking `P(s_imu)` event-driven pattern as Task 1. |
+| **Task 4 — Output Driver** | LCD writes and servo motions are inherently slow, so these are classic background operations. Sleeps on a condition variable `wait()` until a state-change `signal()` arrives. |
+
+**How the two queues interact.** When Task 3's period arrives, the EDF scheduler preempts whichever NRT task is currently holding the CPU — typically Task 2 in the middle of an FFT or Task 4 mid-LCD-write — and guarantees that the alarm logic and state machine react on time. The NRT tasks then resume once the RT queue is empty.
+
+This split is deliberate: giving every task a hard deadline would force every context switch through EDF's priority logic for no benefit, while letting Task 3 run best-effort would risk missing the timeout alarm under heavy FFT load. Only the task that *needs* real-time guarantees gets them.
 
 *(Producer-Consumer solution and Reed Switch handling: coming soon)*
 
