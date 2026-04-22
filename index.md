@@ -181,7 +181,7 @@ The FRDM-KL46Z is the controller. Peripherals are split into two power domains: 
 | **Reed Switch** | PTC9 | D7 | GPIO edge interrupt | Port C edge-trigger; needs software pull-up |
 | **Servo (PWM)** | PTA5 | D5 | `TPM0_CH2` | 50 Hz PWM |
 | **Buzzer (PWM gate)** | PTA12 | D3 | `TPM1_CH0` | 2 kHz alarm tone, driven through a MOSFET |
-| **LED Strip (WS2812B data)** | PTE3 | — | GPIO | Reuses Lab 2's default pin and code; needs a 3.3 V → 5 V level shifter |
+| **LED Strip (WS2812B data)** | PTE3 | — | GPIO | Reuses Lab 2's default pin and code |
 
 **Power domains:**
 
