@@ -1,58 +1,59 @@
-# Smart Lock System: Dual Data Stream & Separation of Concerns
+# ECE3140 page for netid-netid!
+
+You can modify this page to create your final project page. Right now, the page is generated from a Markdown file (index.md) in the `page` branch. You can edit it directly from the git web interface or push it to the branch. There are a few [standard themes](https://pages.github.com/themes/) github provides. This one is `minimal`. If you'd like to change it, you can edit the `_config.yml` file.
+
+The Markdown interface is easy, but if you would like to do something different you can add an index.html file to the branch (and any supporitng style sheets etc.) and it will be served as the webpage instead. 
+
+*Your website must have the following headlines (do not change them)*
+
+# A very catchy title
 
 ## Introduction
 
-Our project is a Smart Lock system built on the FRDM-KL46Z board, mounted on a 3D-printed door model. It integrates an onboard IMU and LCD with an external RFID module, a servo motor, a reed switch, an LED strip, and a buzzer.
+Our project is a Smart Lock System that detects intruders who try to break in. Built on the FRDM-KL46Z with an onboard IMU and LCD, plus an external RFID reader, servo motor, reed switch, LED strip, and buzzer with a custom 3D-printed door.
 
-In its default LOCKED state, the IMU continuously runs FFT-based vibration detection; the LCD displays "LOCK", the LED strip is solid red, and the servo remains locked. When a user scans a valid RFID card, the system authenticates the UID, temporarily disables IMU detection, starts a 10-second timer, unlocks the servo, turns the LED green, and updates the LCD to "OPEN". If forced entry is detected via abnormal vibration, or if the door is left open for more than 10 seconds, the system triggers an ALARM state (flashing red LED, buzzer, "WARN" on LCD). This alarm persists until a valid card is scanned (for vibration alarms) or until the door is physically closed (for timeout alarms). An additional feature includes auto-locking when the reed switch detects door closure.
+**How it works:**
 
-**What we accomplished & learned:**
-We successfully implemented a dual-data-stream architecture managed by an EDF (Earliest Deadline First) scheduler. Throughout this project, we mastered "Separation of Concerns" and advanced concurrency control. By creatively combining Semaphores, `__disable_irq()` (NPP), Blocking Locks, and Condition Variables, we were able to completely eliminate busy-spinning, priority inversion, and ISR deadlocks.
+- When a user scans a valid student ID, the door unlocks.
+- When someone tries to open the door without scanning a valid ID first, the system detects unusual vibration via FFT-based analysis and triggers an alarm until a valid ID disarms the system.
+- The door also automatically locks after it is closed, and triggers the alarm if the door remains open for too long.
 
-## System Overview
+### Key Concepts Applied
 
-Our software architecture strictly separates Execution Contexts into Hardware Interrupts (ISRs) and Scheduler-managed Tasks to ensure real-time responsiveness.
+We utilize many key concepts of system design taught in class. Our system:
 
-**ISRs (Extremely short, non-blocking):**
-- **PIT ISR (100Hz):** Triggers IMU I2C reads and pushes data to `sample_queue`.
-- **GPIO Edge ISR (RFID):** Reads the UID via SPI and pushes it to `uid_queue`.
-- **GPIO Edge ISR (Reed Switch):** Detects door closure and sets the `door_closed_flag`.
+- Implements **real-time scheduling (EDF)**
+- Uses **SPI and I2C** communication protocols
+- Applies **separation of concerns** to handle ISR-Task and Task-Task shared memory
+- Solves **Producer-Consumer synchronization** under severely mismatched rates
+- Uses a **Finite State Machine** for system logic
 
-**Tasks (Managed by EDF Scheduler):**
-- **Task 1 (Buffer Update):** Extracts data from `sample_queue` to a private `temp` array, then safely writes to the global `history_buffer`.
-- **Task 2 (FFT):** Copies a snapshot of `history_buffer` to compute the FFT. If vibration exceeds thresholds (and `current_state == ST_LOCKED`), it updates the state to ALARM.
-- **Task 3 (FSM / Logic):** Centralizes logic by verifying UIDs, handling 50ms reed switch debouncing, and managing timeout/alarm state transitions.
-- **Task 4 (Peripheral I/O):** Reads a snapshot of `system_state` to execute slow I/O operations (LCD, Servo PWM, LED, Buzzer) safely outside critical sections.
+### What We Learned
 
-*(Video: coming soon)*
+While building the project, we learned that:
 
-## System Description
+- Calling `P()`, `wait`, or `lock` inside an ISR causes deadlock.
+- The `__disable_irq()` window must be kept minimal.
+- Holding a lock through heavy work (FFT, I/O) blocks everyone else — the solution is to copy a snapshot, release the lock, then do the slow part in private.
+- System design must be as precise as possible from the beginning to prevent concurrency bugs.
 
-The core of our system relies on a "Dual-Stream Parallel Processing" design protected by a 4-layer concurrency mechanism.
+## System Overview 
+- Include a flow chart/block diagram of the system, showing how components interact. This diagram could potentially be replaced by \textit{very} clear writing.
+- Please fill this in by the project check-in date (Apr 21st)  
+- Video: After the overview is a good place to embed the video. The video is not required by the check-in date. 
 
-**Layer 1 (ISR to Task — Deadlock Immunity):**
-We bridge the speed gap between our Producer ISRs and Consumer Tasks using a Single-Semaphore approach combined with `__disable_irq()` (acting as a Non-Preemptive Protocol). Standard dual-semaphore models fail here because an ISR cannot safely call a blocking `P()` operation without causing a system deadlock. Instead, our ISRs check if a queue is full and simply drop the data if it is, only calling `V()` to wake up sleeping tasks. Tasks use `P()` to sleep (using zero CPU cycles) and briefly disable interrupts only while copying queue data.
+## System Description 
+- Explain how your system/software works. This should be at an appropriate level of detail to allow us to evaluate design decisions. Feel free to include code snippets where appropriate. Projects with additional hardware must include a schematic.
+- Please upload a draft of this text/schematic by the project check-in date (Apr 21st) 
 
-**Layer 2a (Task to Task — Buffer Protection):**
-Task 1 and Task 2 share the large `history_buffer`. We use a Blocking Lock combined with a Snapshot technique. Task 2 locks the buffer, copies the data to a private array, and unlocks it instantly. The heavy FFT computation happens completely outside the critical section, ensuring the fast buffer updates are never delayed.
-
-**Layer 2b (Task to Task — State Updates):**
-Our system utilizes distributed Writers (Task 2 and Task 3) that update the global `system_state`. They acquire the lock, update the state, and call `signal()`. Task 4 (the Reader) utilizes a Condition Variable (`wait()`). If the state hasn't changed, Task 4 releases the lock and enters a block queue. This achieves Zero Spinning, as slow peripheral updates never poll the CPU wastefully.
-
-*(Schematic: coming soon)*
-
-## Testing
-
-*(To be filled in)*
+## Testing 
+- Describe your testing procedure and how you determined that the system works correctly. Some projects may not have traditional test cases (e.g. tested the system by human interaction with it), but all projects must be tested. 
 
 ## Resources
-
-*(To be filled in)*
+- Cite the resources you used for this project. If this is based on another codebase, link it here. If you did not use any other code, please still include this section and state that you did everything from scratch. 
 
 ## Work Distribution
-
-*(To be filled in)*
+- Describe how you worked together, and who did what. If you encountered difficulties, then how did you deal with them?
 
 ## AI Usage
-
-*(To be filled in)*
+- Indicate if you used GenAI for help with this project (as a TA in compliance with the course restrictions of course), and how. 
