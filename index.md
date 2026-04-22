@@ -148,9 +148,9 @@ flowchart TD
 
 - 🟩 **Sensors / Outputs** — physical inputs (IMU, RFID, reed switch) and outputs (LCD, servo, LED, buzzer)
 - 🟥 **ISRs** — tiny interrupt handlers that quickly buffer incoming data
-- 🟨 **Queues / flags** — handoff points between interrupts and tasks
+- 🟨 **ISR-Task shared** (queues / flags) — handoff buffers between interrupt handlers and tasks
 - 🟦 **Tasks** — four concurrent workers, each responsible for one job
-- 🟪 **Shared resources** — the history buffer and the global system state
+- 🟪 **Task-Task shared** (buffers / state) — the history buffer and the global system state
 
 *(Video: coming soon)*
 
@@ -197,8 +197,26 @@ This dedicated-exit design was the direct result of identifying a security flaw 
 
 #### How do two tasks share a large buffer without blocking each other?
 
-- Letting the ISR protect `history_buffer` directly with `__disable_irq()` would disable all interrupts for the full FFT copy — potentially milliseconds — and cause the system to miss RFID swipes and reed-switch events. Instead, a small intermediate `temp` array lets Task 1 do the transfer in a few CPU cycles.
-- Task 2 acquires the lock only long enough to `memcpy` a **snapshot** of `history_buffer` into its private `fft_in`, then releases immediately:
+- Letting the ISR protect `history_buffer` directly with `__disable_irq()` would disable all interrupts for the full FFT copy — potentially milliseconds — and cause the system to miss RFID swipes and reed-switch events. Instead, Task 1 acts as a **relay task** whose private `temp` array **physically separates the two protection mechanisms**. This is the concrete embodiment of **Separation of Concerns**: the ISR-Task protection (short `__disable_irq()` window) and the Task-Task protection (blocking lock) are adjacent but never overlap.
+
+  ```c
+  // Task 1 — Buffer Update (the relay task)
+  void buffer_update_task(void) {
+      while (1) {
+          P(s_imu);                      // sleep until PIT ISR signals
+
+          __disable_irq();               // --- ISR-Task protection ---
+          dequeue(&sample_queue, temp);  // brief copy, few CPU cycles
+          __enable_irq();                // -----------------------------
+
+          l_lock(&buffer_lock);          // --- Task-Task protection ---
+          append(history_buffer, temp);
+          l_unlock(&buffer_lock);        // -----------------------------
+      }
+  }
+  ```
+
+- Task 2 then acquires the lock only long enough to `memcpy` a **snapshot** of `history_buffer` into its private `fft_in`, then releases immediately:
 
   ```c
   l_lock(&buffer_lock);
