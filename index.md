@@ -110,12 +110,12 @@ flowchart TD
     T4 --> LED
     T4 --> BUZ
 
-    classDef hw     fill:#E8F1FA,stroke:#4A7FB0,stroke-width:1.5px,color:#1F3A5F
-    classDef isr    fill:#FBEDE4,stroke:#C97A55,stroke-width:1.5px,color:#6B3A1F
-    classDef queue  fill:#FAF3DD,stroke:#B89B4A,stroke-width:1.5px,color:#5F4A14
-    classDef task   fill:#EEF2F7,stroke:#6B7FA0,stroke-width:1.5px,color:#2C3E56
-    classDef shared fill:#F0E9F5,stroke:#8A6FA5,stroke-width:1.5px,color:#3F2A5A
-    classDef io     fill:#E6F0E8,stroke:#6B9A78,stroke-width:1.5px,color:#2A5A3A
+    classDef hw     fill:#d9f2d9,stroke:#2e7d32,stroke-width:2px
+    classDef isr    fill:#ffd6d6,stroke:#c62828,stroke-width:2px
+    classDef queue  fill:#fff4cc,stroke:#b8860b,stroke-width:2px
+    classDef task   fill:#d6e8ff,stroke:#1565c0,stroke-width:2px
+    classDef shared fill:#ecd9ff,stroke:#6a1b9a,stroke-width:2px
+    classDef io     fill:#d9f2d9,stroke:#2e7d32,stroke-width:2px
 
     class IMU,RFID,REED hw
     class PIT,SPI,GPIO isr
@@ -127,12 +127,11 @@ flowchart TD
 
 **Legend:**
 
-- **Sensors** — physical inputs (IMU, RFID reader, reed switch)
-- **ISRs** — tiny interrupt handlers that quickly buffer incoming data
-- **Queues / flags** — handoff points between interrupts and tasks
-- **Tasks** — four concurrent workers, each responsible for one job
-- **Shared resources** — the history buffer and the global system state
-- **Outputs** — peripherals the user sees and hears
+- 🟩 **Sensors / Outputs** — physical inputs (IMU, RFID, reed switch) and outputs (LCD, servo, LED, buzzer)
+- 🟥 **ISRs** — tiny interrupt handlers that quickly buffer incoming data
+- 🟨 **Queues / flags** — handoff points between interrupts and tasks
+- 🟦 **Tasks** — four concurrent workers, each responsible for one job
+- 🟪 **Shared resources** — the history buffer and the global system state
 
 *(Video: coming soon)*
 
