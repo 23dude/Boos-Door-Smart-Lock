@@ -154,9 +154,70 @@ flowchart TD
 
 *(Video: coming soon)*
 
-## System Description 
-- Explain how your system/software works. This should be at an appropriate level of detail to allow us to evaluate design decisions. Feel free to include code snippets where appropriate. Projects with additional hardware must include a schematic.
-- Please upload a draft of this text/schematic by the project check-in date (Apr 21st) 
+## System Description
+
+*(Hardware schematic: coming soon)*
+
+### Finite State Machine
+
+The system is governed by a 4-state finite state machine with a **dual-writer** design: Task 2 (FFT) writes `ST_ALARM_VIBRATION` directly when abnormal vibration is detected, while Task 3 (FSM / Logic) handles every other transition. Both writers acquire `state_lock` before updating `system_state` and then `signal()` Task 4 to drive the hardware.
+
+```mermaid
+stateDiagram-v2
+    [*] --> ST_LOCKED
+    ST_LOCKED --> ST_UNLOCKED : EV_RFID_VALID (Task 3)
+    ST_LOCKED --> ST_ALARM_VIBRATION : EV_VIBRATION (Task 2)
+    ST_UNLOCKED --> ST_LOCKED : EV_DOOR_CLOSED (Task 3)
+    ST_UNLOCKED --> ST_ALARM_TIMEOUT : EV_TIMEOUT (Task 3)
+    ST_ALARM_VIBRATION --> ST_UNLOCKED : EV_RFID_VALID (Task 3)
+    ST_ALARM_TIMEOUT --> ST_LOCKED : EV_DOOR_CLOSED (Task 3)
+```
+
+**Key design decision — mutually exclusive alarm exits.** The two alarm sub-states have completely non-overlapping exit paths:
+
+- `ST_ALARM_VIBRATION` is cleared **only** by a valid card scan. `EV_DOOR_CLOSED` is ignored — otherwise an intruder could silence the alarm simply by opening and re-closing the door.
+- `ST_ALARM_TIMEOUT` is cleared **only** by physically closing the door. A card scan is ignored — the user must actually fix the problem they caused.
+
+This dedicated-exit design was the direct result of identifying a security flaw in an earlier single-`ST_ALARM` version.
+
+### Concurrency Architecture
+
+The system shares memory across three interrupt handlers and four concurrent tasks. Rather than applying one coarse protection scheme everywhere, we match each sharing pattern with the lightest mechanism that still guarantees correctness.
+
+**The ISR Golden Rule.** An ISR can never call `P()`, `wait()`, or `lock()` — if it blocks, the scheduler cannot preempt it, and the system deadlocks instantly. ISRs only ever enqueue data and call `V()`.
+
+**Layer 1 — ISR ↔ Task (small queues):** `__disable_irq()` + Semaphore.
+The interrupt handler pushes one sample into a small ring buffer and signals a semaphore. The consuming task briefly disables interrupts **only while copying the queue into a private `temp` array** — a window of a few CPU cycles. Because interrupts are globally disabled here, this also implements the **Non-Preemptive Protocol (NPP)**, which eliminates Priority Inversion at its root.
+
+**Layer 2a — Task ↔ Task (large buffer):** Blocking Lock + Snapshot.
+Task 2 must read the entire `history_buffer` (thousands of samples) to run an FFT. Holding the lock across the whole computation would starve Task 1, so instead Task 2 takes a snapshot under the lock and releases immediately:
+
+```c
+l_lock(&buffer_lock);
+memcpy(fft_in, history_buffer, sizeof(history_buffer));
+l_unlock(&buffer_lock);   // released in microseconds
+compute_fft(fft_in);      // heavy work happens outside the lock
+```
+
+**Layer 2b — Task ↔ Task (shared state):** Blocking Lock + Condition Variable.
+Task 4 (the Reader) only needs to run when `system_state` actually changes. Instead of polling, it calls `wait()` on a condition variable, atomically releasing the lock and going to sleep. Task 2 and Task 3 (the Writers) call `signal()` after updating the state. This gives **zero-spinning** — Task 4 consumes no CPU until something actually happens.
+
+### Scheduling Strategy
+
+Each task runs under the scheduling model best suited to its workload, rather than forcing all four tasks into a single pattern.
+
+| Task | Scheduling Model | Reason |
+|------|------------------|--------|
+| **Task 3** (FSM / Logic) | **EDF periodic**, no `while(1)`, uses `try_P()` | The only task with a hard deadline (the 10-second unlock timeout). EDF guarantees the timeout event is checked on time regardless of the other tasks' load. |
+| **Task 1** (Buffer Update) | `while(1)` + blocking `P(s_imu)` | Pure event-driven — only runs when the PIT ISR delivers new data. Blocking sleep uses zero CPU between samples. |
+| **Task 2** (FFT) | `while(1)` + blocking `P(s_imu)` | Same as Task 1 — tied to IMU sample availability. |
+| **Task 4** (Output Driver) | Condition Variable `wait()` | Only needs to run when `system_state` changes. `wait()` gives precise wake-up without polling. |
+
+**Why Task 3 has no `while(1)`.** EDF schedules periodic tasks with known periods and deadlines; it expects each invocation to run to completion and return. A task with its own `while(1)` that blocks on `P()` takes itself out of the scheduler's control — the two models are mutually exclusive. Task 3 therefore uses `try_P()` (non-blocking): each EDF invocation checks whether a new UID is available, processes it if so, and returns to the scheduler.
+
+The three non-EDF tasks still benefit from the scheduler (they need the Block Queue to sleep safely on semaphores and condition variables), but they are driven by **events** rather than **periodic deadlines**.
+
+*(Producer-Consumer solution and Reed Switch handling: coming soon)*
 
 ## Testing 
 - Describe your testing procedure and how you determined that the system works correctly. Some projects may not have traditional test cases (e.g. tested the system by human interaction with it), but all projects must be tested. 
