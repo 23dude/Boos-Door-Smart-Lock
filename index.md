@@ -22,7 +22,7 @@ The Markdown interface is easy, but if you would like to do something different 
 
 ## Introduction
 
-Our project is a Smart Lock System that detects intruders who try to break in. Built on the FRDM-KL46Z with an onboard IMU and LCD, plus an external RFID reader, servo motor, reed switch, RGB LED, and buzzer with a custom 3D-printed door.
+Our project is a Smart Lock System that detects intruders who try to break in. Built on the FRDM-KL46Z with an onboard IMU and LCD, plus an external RFID reader, servo motor, reed switch, LED strip, and buzzer with a custom 3D-printed door.
 
 **How it works:**
 
@@ -68,7 +68,7 @@ The system runs three interrupt handlers (ISRs) that quickly capture hardware ev
 | **Task 1 — Buffer Update** | Collects new samples into the shared history buffer |
 | **Task 2 — FFT Analysis** | Detects abnormal vibration via frequency analysis |
 | **Task 3 — State Machine** | Validates RFID, tracks door closure and timeouts |
-| **Task 4 — Output Driver** | Updates the LCD, RGB LED, servo motor, and buzzer |
+| **Task 4 — Output Driver** | Updates the LCD, LED strip, servo motor, and buzzer |
 
 The diagram below shows how data flows from the hardware sensors, through the interrupt handlers and tasks, to the output peripherals.
 
@@ -102,7 +102,7 @@ flowchart TD
     %% Outputs
     LCD["LCD"]
     SERVO["Servo Motor"]
-    LED["RGB LED"]
+    LED["LED Strip"]
     BUZ["Buzzer"]
 
     IMU --> PIT
@@ -165,7 +165,7 @@ Before diving into the details, here is how the system's shared-memory interacti
 
 ### Hardware
 
-The FRDM-KL46Z is the controller. Peripherals are split into two power domains: low-current components (RFID, Reed switch, RGB LED) share the board's 3.3 V rail, while high-current components (servo, buzzer) are driven from an external 5 V supply with a common ground.
+The FRDM-KL46Z is the controller. Peripherals are split into two power domains: low-current components are powered directly from the board (3.3 V rail or the onboard 5 V pin), while high-current components (servo, buzzer) are driven from a separate external 5 V supply with a common ground.
 
 **Pin assignments:**
 
@@ -181,13 +181,11 @@ The FRDM-KL46Z is the controller. Peripherals are split into two power domains: 
 | **Reed Switch** | PTC9 | GPIO edge interrupt | Port C edge-trigger; needs software pull-up |
 | **Servo (PWM)** | PTA5 | `TPM0_CH2` | 50 Hz PWM |
 | **Buzzer (PWM gate)** | PTA12 | `TPM1_CH0` | 2 kHz alarm tone, driven through a MOSFET |
-| **RGB LED — Red** | PTE2 | GPIO | Active-low (anode to 3.3 V, cathode to pin); reuses Lab 2's LED0 |
-| **RGB LED — Green** | PTE6 | GPIO | Active-low |
-| **RGB LED — Blue** | PTE16 | GPIO | Active-low |
+| **LED Strip (WS2812B data)** | PTE3 | GPIO | Reuses Lab 2 expansion board's WS2812B (LED1 & LED2) — only 2 LEDs, so 5 V can be drawn safely from the board; expansion board has a built-in level shifter, so it's plug-and-play |
 
 **Power domains:**
 
-- 🟢 **3.3 V (from board):** RFID reader, Reed switch, RGB LED, and the onboard IMU/LCD.
+- 🟢 **Board-powered (3.3 V / onboard 5 V):** RFID reader, Reed switch, LED strip, and the onboard IMU/LCD.
 - 🔴 **External 5 V (separate supply):** Servo motor and buzzer driver. These must **not** draw from the board — doing so can brown out the KL46Z and reset the MCU.
 
 **Critical wiring constraint — common ground.**
