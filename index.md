@@ -58,8 +58,8 @@ The system runs three interrupt handlers (ISRs) that quickly capture hardware ev
 | ISR | Trigger | Action |
 |-----|---------|--------|
 | **PIT ISR** | 100 Hz timer | Samples the IMU and enqueues into `sample_queue` |
-| **SPI ISR** | RFID card detected | Reads the card UID and enqueues into `uid_queue` |
-| **GPIO ISR** | Reed switch edge | Sets `door_closed_flag` |
+| **RFID GPIO ISR** | MFRC522 IRQ pin falling edge (PTA13) | Sets `rfid_event` flag; Task 3 then reads the UID via polled SPI and enqueues into `uid_queue` |
+| **Reed GPIO ISR** | Reed switch edge (PTC9) | Sets `door_closed_flag` |
 
 **Tasks:**
 
@@ -81,12 +81,12 @@ flowchart TD
 
     %% ISRs
     PIT["PIT ISR"]
-    SPI["SPI ISR"]
-    GPIO["GPIO ISR"]
+    SPI["RFID GPIO ISR<br/>(PTA13 falling edge)"]
+    GPIO["Reed GPIO ISR<br/>(PTC9)"]
 
     %% Queues / flags
     SQ["sample_queue"]
-    UQ["uid_queue"]
+    UQ["rfid_event"]
     FLAG["door_closed_flag"]
 
     %% Tasks
@@ -214,7 +214,7 @@ Before diving into the details, here is how the system's shared-memory interacti
 
 | Textbook Pattern | Where it appears in the system | How we solved it |
 |------------------|-------------------------------|------------------|
-| **Producer-Consumer** | ISR → Task handoff via `sample_queue` / `uid_queue`; Task 1 → Task 2 handoff via `history_buffer` | Single semaphore + drop-on-full for ISR → Task; Blocking Lock + Snapshot for Task → Task |
+| **Producer-Consumer** | ISR → Task handoff via `sample_queue` (PIT → Task 1) and `rfid_event` / `door_closed_flag` (GPIO ISRs → Task 3); Task 1 → Task 2 handoff via `history_buffer` | Single semaphore + drop-on-full for PIT → Task 1; flag-only for GPIO ISRs; Blocking Lock + Snapshot for Task → Task |
 | **Readers-Writers** | Task 2 and Task 3 (Writers) ↔ Task 4 (Reader) over `system_state` | Blocking Lock + Condition Variable |
 
 #### How do ISRs safely hand off data to tasks?
