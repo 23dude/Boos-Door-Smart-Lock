@@ -182,9 +182,9 @@ flowchart TD
 - 🟢 **Board-powered:** RFID reader, reed switch, buzzer (switched by the NPN), LED strip (via expansion board), and the onboard IMU/LCD — all drawn from the KL46Z's 3.3 V or on-board 5 V pins.
 - 🔴 **External 5 V (servo only):** The servo's stall current exceeds what the board regulator can supply, so it runs from its own supply. The external GND must tie back to board GND (e.g. J3 pin 14) or the PWM reference drifts and the signal fails.
 
-#### Wiring Diagram
+#### Circuit Diagram
 
-*(Wiring diagram: coming soon)*
+*(Circuit diagram: coming soon)*
 
 ### Finite State Machine
 
