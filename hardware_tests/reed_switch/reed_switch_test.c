@@ -1,16 +1,19 @@
 /* reed_switch_test.c
  *
- * Smart Lock System — Reed Switch 硬體功能測試
+ * Smart Lock System — Reed Switch hardware functional test
  *
- * 硬體接線：
+ * Wiring:
  *   PTC9  ── Reed Switch ── GND
- *   (啟用內部 pull-up，磁簧開關閉合時拉低 → Either Edge 觸發中斷)
+ *   (Enable internal pull-up; the reed switch closes and pulls the pin low
+ *    → Either-Edge interrupt fires)
  *
- * 架構：ISR 只通知，主迴圈做 debounce
- *   - ISR 不讀 PDIR，只設旗標 (避開 bounce 中途採樣的 race condition)
- *   - 主迴圈收到旗標後延遲 20ms 讓 bounce 完全穩定，再讀 PDIR 決定燈號
- *   - 低電位 (磁鐵靠近，門關)  → 綠燈亮
- *   - 高電位 (磁鐵離開，門開)  → 綠燈滅
+ * Architecture: ISR only notifies, main loop performs debounce
+ *   - ISR does not read PDIR, only sets a flag (avoids the race of sampling
+ *     mid-bounce)
+ *   - Main loop sees the flag, waits 20 ms for the bounce to settle, then
+ *     reads PDIR to decide the LED state
+ *   - Low level  (magnet close, door closed) → green LED on
+ *   - High level (magnet away,  door open)   → green LED off
  */
 
 #include <MKL46Z4.h>
@@ -19,58 +22,58 @@
 #define REED_PIN        9
 #define DEBOUNCE_MS     20
 
-// ISR 與主迴圈之間的通訊旗標 (volatile：禁止編譯器最佳化掉)
+// Flag shared between ISR and main loop (volatile: prevent compiler optimizing it away)
 volatile uint8_t reed_event = 0;
 
 void ReedSwitch_Init(void) {
-    // 1. 開啟 Port C 的時脈
+    // 1. Enable the Port C clock gate
     SIM->SCGC5 |= SIM_SCGC5_PORTC_MASK;
 
-    // 2. 設定 PTC9:
-    //    - MUX(1): 設為 GPIO
-    //    - PE & PS: 開啟內部上拉電阻 (Pull-up)
-    //    - IRQC(11): 雙邊緣觸發中斷 (Either Edge)
+    // 2. Configure PTC9:
+    //    - MUX(1): set as GPIO
+    //    - PE & PS: enable the internal pull-up resistor
+    //    - IRQC(11): either-edge interrupt trigger
     PORTC->PCR[REED_PIN] = PORT_PCR_MUX(1)
                          | PORT_PCR_PE_MASK
                          | PORT_PCR_PS_MASK
                          | PORT_PCR_IRQC(11);
 
-    // 3. 將 PTC9 資料方向設為輸入 (PDDR 對應位元設為 0)
+    // 3. Set PTC9 as an input (clear the corresponding PDDR bit)
     PTC->PDDR &= ~(1 << REED_PIN);
 
-    // 4. 清除可能殘留的中斷旗標
+    // 4. Clear any stale interrupt flag
     PORTC->ISFR = (1 << REED_PIN);
 
-    // 5. 在 NVIC 中啟用 Port C/D 共用中斷向量
+    // 5. Enable the shared Port C/D interrupt vector in the NVIC
     NVIC_EnableIRQ(PORTC_PORTD_IRQn);
 }
 
-// Port C 與 Port D 共用的中斷服務常式 (ISR)
-// 只設旗標通知主迴圈，不在這裡讀 PDIR (避免 bounce 中途採樣)
+// Shared ISR for Port C and Port D
+// Only sets a flag for the main loop; never reads PDIR here (avoids sampling mid-bounce)
 void PORTC_PORTD_IRQHandler(void) {
     if (PORTC->ISFR & (1 << REED_PIN)) {
         reed_event = 1;
-        PORTC->ISFR = (1 << REED_PIN);  // 寫 1 清除旗標
+        PORTC->ISFR = (1 << REED_PIN);  // Write 1 to clear the flag
     }
 }
 
 int main(void) {
-    led_init();          // 設定 15MHz 系統時脈 + 板載 LED GPIO
-    ReedSwitch_Init();   // 設定 PTC9 為雙邊緣中斷輸入
+    led_init();          // 15 MHz system clock + on-board LED GPIO
+    ReedSwitch_Init();   // PTC9 as either-edge interrupt input
 
     while (1) {
         if (reed_event) {
             reed_event = 0;
-            delay(DEBOUNCE_MS);   // 等 bounce 完全穩定
+            delay(DEBOUNCE_MS);   // Wait for the bounce to settle
 
-            // 讀「穩定後」的真實電位
+            // Read the settled level
             if (PTC->PDIR & (1 << REED_PIN)) {
-                green_off_frdm();   // 高電位 → 磁鐵離開 → 門開
+                green_off_frdm();   // High → magnet away  → door open
             } else {
-                green_on_frdm();    // 低電位 → 磁鐵靠近 → 門關
+                green_on_frdm();    // Low  → magnet close → door closed
             }
         }
-        // 沒事件時進入低功耗，等下一次中斷喚醒
+        // No event: go low-power, wait for the next interrupt to wake us
         __asm volatile ("wfi");
     }
 

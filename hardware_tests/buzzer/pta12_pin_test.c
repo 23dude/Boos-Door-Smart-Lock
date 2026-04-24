@@ -1,18 +1,23 @@
 /* pta12_pin_test.c
  *
- * PTA12 焊接驗證 (Pin Sanity Check)
+ * PTA12 solder / pin sanity check
  *
- * 目的：把 PTA12 當成最簡單的 GPIO 輸出，以 2Hz 緩慢切換 HIGH/LOW。
- *       如果外接 LED 會閃爍 → 焊接正常、pin 沒壞、MUX=1 GPIO 路徑可用。
- *       如果 LED 不閃 → 焊接問題、pin 損壞、或基板連接有誤。
+ * Purpose: drive PTA12 as a plain GPIO output, toggling HIGH/LOW at 2 Hz.
+ *          If an external LED blinks → solder is fine, pin is healthy,
+ *          MUX=1 GPIO path works.
+ *          If the LED does not blink → bad solder, damaged pin, or
+ *          incorrect board connection.
  *
- * 這支程式完全不碰 TPM / PWM / MUX(3)，是最乾淨的硬體驗證。
+ * This file does not touch TPM / PWM / MUX(3) at all — it is the cleanest
+ * possible hardware-level check.
  *
- * 接線：
- *   PTA12 ── 330Ω 電阻 ── LED 正極 ── LED 負極 ── GND
- *   (或直接用三用電表量 PTA12 對 GND 的電壓，應該每 0.25 秒切換 0V ↔ 3.3V)
+ * Wiring:
+ *   PTA12 ── 330Ω resistor ── LED anode ── LED cathode ── GND
+ *   (Or probe PTA12 to GND with a multimeter: should toggle 0V ↔ 3.3V
+ *    every 0.25 s.)
  *
- * 測試成功後，再把檔案從專案移除，改回編譯 buzzer_test.c。
+ * Once this test passes, remove the file from the project and switch
+ * back to compiling buzzer_test.c.
  */
 
 #include <MKL46Z4.h>
@@ -21,21 +26,21 @@
 #define BUZZER_PIN   12      // PTA12
 
 void PTA12_GPIO_Init(void) {
-    // 1. 開啟 Port A 時脈閘
+    // 1. Enable Port A clock gate
     SIM->SCGC5 |= SIM_SCGC5_PORTA_MASK;
 
-    // 2. 設定 PTA12 為 GPIO (MUX=1)
+    // 2. Configure PTA12 as GPIO (MUX=1)
     PORTA->PCR[BUZZER_PIN] = PORT_PCR_MUX(1);
 
-    // 3. 設為輸出方向
+    // 3. Set direction to output
     PTA->PDDR |= (1 << BUZZER_PIN);
 
-    // 4. 初始狀態為 LOW
+    // 4. Initial state LOW
     PTA->PCOR = (1 << BUZZER_PIN);
 }
 
 int main(void) {
-    led_init();          // 設定 15MHz 系統時脈 (delay() 正確運作所需)
+    led_init();          // 15 MHz system clock (required for delay() to be accurate)
     PTA12_GPIO_Init();
 
     while (1) {
@@ -43,7 +48,7 @@ int main(void) {
         delay(250);                       // 250 ms
         PTA->PCOR = (1 << BUZZER_PIN);   // PTA12 = LOW
         delay(250);
-        // 同時翻轉板載綠燈，確認程式真的在跑 (對照組)
+        // Toggle the on-board green LED too, as a control that the program is running
         green_toggle_frdm();
     }
     return 0;
