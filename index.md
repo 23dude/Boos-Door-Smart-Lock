@@ -156,13 +156,6 @@ flowchart TD
 
 ## System Description
 
-Before diving into the details, here is how the system's shared-memory interactions map to the two classic concurrency problems covered in class:
-
-| Textbook Pattern | Where it appears in the system | How we solved it |
-|------------------|-------------------------------|------------------|
-| **Producer-Consumer** | ISR → Task handoff via `sample_queue` / `uid_queue`; Task 1 → Task 2 handoff via `history_buffer` | Single semaphore + drop-on-full for ISR → Task; Blocking Lock + Snapshot for Task → Task |
-| **Readers-Writers** | Task 2 and Task 3 (Writers) ↔ Task 4 (Reader) over `system_state` | Blocking Lock + Condition Variable |
-
 ### Hardware
 
 The FRDM-KL46Z is the controller. Peripherals are split into two power domains: low-current components are powered directly from the board (3.3 V rail or the onboard 5 V pin), while high-current components (servo, buzzer) are driven from a separate external 5 V supply with a common ground.
@@ -173,251 +166,38 @@ The FRDM-KL46Z is the controller. Peripherals are split into two power domains: 
 |-----------|-----------|---------------------|-------|
 | IMU (MMA8451Q) | — | I²C (onboard) | Accelerometer used for vibration FFT |
 | LCD | — | onboard | Status display |
-| **RFID MOSI** | PTD6 | SPI1 MOSI | |
-| **RFID MISO** | PTD7 | SPI1 MISO | |
-| **RFID SCK** | PTD5 | SPI1 SCK | Shares the onboard green LED — it blinks during card scans, which is expected |
-| **RFID CS / SS** | PTD4 | GPIO | |
-| **RFID IRQ** | PTA13 | GPIO edge interrupt | Port A edge-trigger capable |
-| **Reed Switch** | PTC9 | GPIO edge interrupt | Port C edge-trigger; needs software pull-up |
+| **MFRC522 VCC** | 3.3 V rail | Power | ⚠ Must use 3.3 V — connecting to 5 V destroys the module |
+| **MFRC522 GND** | Board GND | Common ground | |
+| **MFRC522 MOSI** | PTD6 | SPI1_MOSI | KL46Z → MFRC522 |
+| **MFRC522 MISO** | PTD7 | SPI1_MISO | MFRC522 → KL46Z (card UID return) |
+| **MFRC522 SCK** | PTD5 | SPI1_SCK | Shares the onboard green LED — it blinks during card scans, which is expected |
+| **MFRC522 CS / SS** | PTD4 | SPI1_PCS0 | Slave Select, active-low |
+| **MFRC522 IRQ** | PTA13 | GPIO edge interrupt | Port A has its own vector (`PORTA_IRQHandler`) — separates cleanly from reed-switch IRQ |
+| **MFRC522 RST (NRSTPD)** | Tied to 3.3 V | Always-high | Module resets on power-up; no software reset needed, so no GPIO is consumed |
+| **Reed Switch** | PTC9 | GPIO edge interrupt | `PORTC_PORTD_IRQHandler`; needs software pull-up |
 | **Servo (PWM)** | PTA5 | `TPM0_CH2` | 50 Hz PWM |
-| **Buzzer (PWM gate)** | PTA12 | `TPM1_CH0` | 2 kHz alarm tone, driven through a MOSFET |
+| **Buzzer (PWM base)** | PTA12 | `TPM1_CH0` | 2 kHz alarm tone; PTA12 drives an **S8050 NPN transistor** through a **1 kΩ base resistor**. The transistor acts as a low-side switch on the buzzer's external 5 V rail, isolating the KL46Z from inductive kickback and the high current the buzzer draws |
 | **LED Strip (WS2812B data)** | PTE3 | GPIO | Reuses Lab 2 expansion board's WS2812B (LED1 & LED2) — only 2 LEDs, so 5 V can be drawn safely from the board; expansion board has a built-in level shifter, so it's plug-and-play |
+
+**Port allocation rationale.** Every pin was chosen against a specific KL46Z hardware constraint, not by convenience:
+
+- **Two independent interrupt vectors for two event sources.** Port A has its own vector (`PORTA_IRQHandler`); Port C and D share `PORTC_PORTD_IRQHandler`. Putting the RFID IRQ on PTA13 and the reed switch on PTC9 lets the hardware dispatch each event into a different ISR automatically — no `ISFR` bit-checking inside the handler, and the two handlers stay fully decoupled. (An alternative wiring guide suggested putting the MFRC522 IRQ on PTC8 to "share the IRQ with the reed switch"; we rejected this for exactly the opposite reason.)
+- **SPI1 must land on PTD4–PTD7.** These four pins are the only package pins multiplexed to the hardware SPI1 module; bit-banging SPI would steal far too many CPU cycles from FFT and scheduling.
+- **Servo and buzzer need independent TPM modules, not just independent channels.** All channels of a single TPM share one `MOD` register and therefore one output frequency. The servo needs 50 Hz and the buzzer needs ~2 kHz, so they cannot coexist on TPM0. The servo uses `TPM0_CH2` (PTA5) and the buzzer uses `TPM1_CH0` (PTA12) — two separate timers so each can run at its own frequency.
+- **The LED strip goes on Port E precisely because Port E cannot generate pin interrupts.** WS2812B only needs a fast GPIO toggle; spending a scarce Port A/C/D pin on it would waste the very resource the interrupt-driven sensors need.
+- **RST is tied to 3.3 V instead of a GPIO.** The MFRC522 only needs `NRSTPD` held high for normal operation; routing it to a GPIO just to drive it high permanently would waste a pin. The nearest candidate pin (PTC9) is already owned by the reed switch, so tying RST straight to 3.3 V is both safer and simpler.
 
 **Power domains:**
 
-- 🟢 **Board-powered (3.3 V / onboard 5 V):** RFID reader, Reed switch, LED strip, and the onboard IMU/LCD.
-- 🔴 **External 5 V (separate supply):** Servo motor and buzzer driver. These must **not** draw from the board — doing so can brown out the KL46Z and reset the MCU.
+- 🟢 **Board-powered (3.3 V rail):** RFID reader, reed switch, LED strip (via Lab 2 expansion board), buzzer, and the onboard IMU/LCD. We deliberately avoid the onboard 5 V pin — drawing from it risks browning out the MCU under bursty loads.
+- 🔴 **External 5 V (separate supply, servo only):** The servo is the only component on the external rail. Its stall current spikes well above what the KL46Z regulator can provide, so isolating it to a separate supply keeps the MCU stable.
 
 **Critical wiring constraint — common ground.**
-Every externally-powered component's GND must be tied back to the board's GND (e.g. J3 pin 14). Without a shared ground reference, the PWM signals from `PTA5` / `PTA12` to the servo and buzzer will fail silently.
+The external 5 V supply's GND must be tied back to the board's GND (e.g. J3 pin 14). Without a shared ground reference, the PWM signal from `PTA5` to the servo will fail silently.
 
-<div style="background:#0b0d12;border:1px solid #1e2330;border-radius:8px;padding:20px;overflow-x:auto;margin:16px 0;">
-<svg width="1060" height="900" viewBox="0 0 1060 900" font-family="'JetBrains Mono','Courier New',monospace">
-<defs>
-  <marker id="a" markerWidth="7" markerHeight="7" refX="3.5" refY="3.5" orient="auto">
-    <path d="M0,0 L7,3.5 L0,7 Z" fill="#475569"/>
-  </marker>
-  <marker id="spi" markerWidth="7" markerHeight="7" refX="3.5" refY="3.5" orient="auto">
-    <path d="M0,0 L7,3.5 L0,7 Z" fill="#38bdf8"/>
-  </marker>
-  <marker id="irq" markerWidth="7" markerHeight="7" refX="3.5" refY="3.5" orient="auto">
-    <path d="M0,0 L7,3.5 L0,7 Z" fill="#fbbf24"/>
-  </marker>
-  <marker id="reed" markerWidth="7" markerHeight="7" refX="3.5" refY="3.5" orient="auto">
-    <path d="M0,0 L7,3.5 L0,7 Z" fill="#34d399"/>
-  </marker>
-  <marker id="led" markerWidth="7" markerHeight="7" refX="3.5" refY="3.5" orient="auto">
-    <path d="M0,0 L7,3.5 L0,7 Z" fill="#fbbf24"/>
-  </marker>
-  <marker id="srv" markerWidth="7" markerHeight="7" refX="3.5" refY="3.5" orient="auto">
-    <path d="M0,0 L7,3.5 L0,7 Z" fill="#f97316"/>
-  </marker>
-  <marker id="buz" markerWidth="7" markerHeight="7" refX="3.5" refY="3.5" orient="auto">
-    <path d="M0,0 L7,3.5 L0,7 Z" fill="#ec4899"/>
-  </marker>
-  <marker id="i2c" markerWidth="7" markerHeight="7" refX="3.5" refY="3.5" orient="auto">
-    <path d="M0,0 L7,3.5 L0,7 Z" fill="#a78bfa"/>
-  </marker>
-  <symbol id="gnd" viewBox="0 0 24 18">
-    <line x1="12" y1="0" x2="12" y2="8" stroke="#64748b" stroke-width="1.5"/>
-    <line x1="2"  y1="8" x2="22" y2="8" stroke="#64748b" stroke-width="1.5"/>
-    <line x1="6"  y1="12" x2="18" y2="12" stroke="#64748b" stroke-width="1.5"/>
-    <line x1="9"  y1="16" x2="15" y2="16" stroke="#64748b" stroke-width="1.5"/>
-  </symbol>
-</defs>
+#### Wiring Diagram
 
-<rect x="420" y="60" width="240" height="780" rx="8" fill="#0f172a" stroke="#3b82f6" stroke-width="2"/>
-<text x="540" y="86" text-anchor="middle" font-size="13" fill="#60a5fa" font-weight="700">MKL46Z256VLL4</text>
-<text x="540" y="101" text-anchor="middle" font-size="8" fill="#334155">ARM Cortex-M0+  ·  48 MHz</text>
-
-<text x="435" y="164" font-size="8" fill="#7dd3fc">PTD6  MOSI</text>
-<text x="435" y="224" font-size="8" fill="#7dd3fc">PTD7  MISO</text>
-<text x="435" y="284" font-size="8" fill="#7dd3fc">PTD5  SCK</text>
-<text x="435" y="344" font-size="8" fill="#7dd3fc">PTD4  CS</text>
-<text x="435" y="404" font-size="8" fill="#fbbf24">PTA13 IRQ</text>
-<text x="435" y="464" font-size="8" fill="#34d399">PTC9  REED</text>
-<text x="435" y="524" font-size="8" fill="#fde68a">PTE3  LED</text>
-<text x="435" y="584" font-size="8" fill="#fdba74">PTA5  SERVO</text>
-<text x="435" y="644" font-size="8" fill="#f9a8d4">PTA12 BUZZ</text>
-
-<circle cx="420" cy="160" r="3.5" fill="#3b82f6"/>
-<circle cx="420" cy="220" r="3.5" fill="#3b82f6"/>
-<circle cx="420" cy="280" r="3.5" fill="#3b82f6"/>
-<circle cx="420" cy="340" r="3.5" fill="#3b82f6"/>
-<circle cx="420" cy="400" r="3.5" fill="#fbbf24"/>
-<circle cx="420" cy="460" r="3.5" fill="#34d399"/>
-<circle cx="420" cy="520" r="3.5" fill="#f59e0b"/>
-<circle cx="420" cy="580" r="3.5" fill="#f97316"/>
-<circle cx="420" cy="640" r="3.5" fill="#ec4899"/>
-
-<text x="645" y="164" font-size="8" fill="#a78bfa" text-anchor="end">PTE24  I2C SDA</text>
-<text x="645" y="224" font-size="8" fill="#a78bfa" text-anchor="end">PTE25  I2C SCL</text>
-<text x="645" y="284" font-size="8" fill="#c084fc" text-anchor="end">LCD CTRL</text>
-<text x="645" y="344" font-size="8" fill="#c084fc" text-anchor="end">SysTick / PIT</text>
-
-<circle cx="660" cy="160" r="3.5" fill="#8b5cf6"/>
-<circle cx="660" cy="220" r="3.5" fill="#8b5cf6"/>
-<circle cx="660" cy="280" r="3.5" fill="#7c3aed"/>
-<circle cx="660" cy="340" r="3.5" fill="#7c3aed"/>
-
-<line x1="540" y1="60" x2="540" y2="48" stroke="#22c55e" stroke-width="1.5"/>
-<text x="548" y="46" font-size="8" fill="#22c55e">3.3V</text>
-<line x1="540" y1="840" x2="540" y2="858" stroke="#64748b" stroke-width="1.5"/>
-<use href="#gnd" x="528" y="858" width="24" height="18"/>
-
-<rect x="20" y="128" width="170" height="76" rx="5" fill="#0c1929" stroke="#0ea5e9" stroke-width="1.5"/>
-<text x="105" y="147" text-anchor="middle" font-size="11" fill="#38bdf8" font-weight="700">MFRC522 RFID</text>
-<text x="105" y="160" text-anchor="middle" font-size="7.5" fill="#0369a1">SPI · 3.3V · IRQ on PTA13</text>
-<text x="28" y="174" font-size="7.5" fill="#7dd3fc">MOSI · MISO · SCK · CS · IRQ</text>
-<text x="28" y="187" font-size="7.5" fill="#0369a1">VCC=3.3V · GND</text>
-
-<polyline points="190,155 370,155 370,160 420,160" fill="none" stroke="#38bdf8" stroke-width="1.5" marker-end="url(#spi)"/>
-<polyline points="190,163 375,163 375,220 420,220" fill="none" stroke="#38bdf8" stroke-width="1.5" marker-end="url(#spi)"/>
-<polyline points="190,171 380,171 380,280 420,280" fill="none" stroke="#38bdf8" stroke-width="1.5" marker-end="url(#spi)"/>
-<polyline points="190,179 385,179 385,340 420,340" fill="none" stroke="#38bdf8" stroke-width="1.5" marker-end="url(#spi)"/>
-<polyline points="190,187 390,187 390,400 420,400" fill="none" stroke="#fbbf24" stroke-width="1.5" stroke-dasharray="5,2" marker-end="url(#irq)"/>
-
-<line x1="105" y1="128" x2="105" y2="116" stroke="#22c55e" stroke-width="1.5"/>
-<text x="113" y="114" font-size="7.5" fill="#22c55e">3.3V</text>
-<line x1="105" y1="204" x2="105" y2="218" stroke="#64748b" stroke-width="1.5"/>
-<use href="#gnd" x="93" y="218" width="24" height="18"/>
-
-<rect x="20" y="308" width="170" height="64" rx="5" fill="#0a1f18" stroke="#10b981" stroke-width="1.5"/>
-<text x="105" y="327" text-anchor="middle" font-size="11" fill="#34d399" font-weight="700">Reed Switch</text>
-<text x="105" y="341" text-anchor="middle" font-size="7.5" fill="#065f46">GPIO Interrupt · PTC9</text>
-<text x="105" y="355" text-anchor="middle" font-size="7.5" fill="#6ee7b7">SW pull-up enabled</text>
-<text x="105" y="368" text-anchor="middle" font-size="7.5" fill="#065f46">Signal · GND</text>
-
-<polyline points="190,345 395,345 395,460 420,460" fill="none" stroke="#10b981" stroke-width="1.5" marker-end="url(#reed)"/>
-
-<line x1="105" y1="372" x2="105" y2="388" stroke="#64748b" stroke-width="1.5"/>
-<use href="#gnd" x="93" y="388" width="24" height="18"/>
-
-<rect x="20" y="488" width="170" height="68" rx="5" fill="#1a1208" stroke="#f59e0b" stroke-width="1.5"/>
-<text x="105" y="507" text-anchor="middle" font-size="11" fill="#fbbf24" font-weight="700">WS2812B Strip</text>
-<text x="105" y="520" text-anchor="middle" font-size="7.5" fill="#92400e">Lab2 expansion board</text>
-<text x="105" y="533" text-anchor="middle" font-size="7.5" fill="#d97706">Data ── PTE3</text>
-<text x="28" y="546" font-size="7.5" fill="#78350f">Level-shifter built-in</text>
-<text x="28" y="558" font-size="7.5" fill="#78350f">5V via expansion board</text>
-
-<polyline points="190,533 400,533 400,520 420,520" fill="none" stroke="#f59e0b" stroke-width="1.5" marker-end="url(#led)"/>
-
-<rect x="20" y="640" width="170" height="48" rx="5" fill="#1c0d0a" stroke="#dc2626" stroke-width="1.8"/>
-<text x="105" y="660" text-anchor="middle" font-size="11" fill="#ef4444" font-weight="700">External 5V Supply</text>
-<text x="105" y="676" text-anchor="middle" font-size="7.5" fill="#7f1d1d">USB bank / adapter</text>
-<text x="105" y="689" text-anchor="middle" font-size="7.5" fill="#991b1b">5V+ · GND</text>
-
-<line x1="190" y1="655" x2="250" y2="655" stroke="#ef4444" stroke-width="2"/>
-<text x="218" y="649" font-size="7.5" fill="#ef4444">5V</text>
-
-<line x1="105" y1="688" x2="105" y2="720" stroke="#64748b" stroke-width="1.5"/>
-<line x1="105" y1="720" x2="540" y2="720" stroke="#64748b" stroke-width="1.5" stroke-dasharray="5,3"/>
-<line x1="540" y1="720" x2="540" y2="858" stroke="#64748b" stroke-width="1.5" stroke-dasharray="5,3"/>
-<text x="320" y="714" text-anchor="middle" font-size="7.5" fill="#475569">shared GND</text>
-
-<rect x="20" y="740" width="170" height="72" rx="5" fill="#1a0f0a" stroke="#f97316" stroke-width="1.5"/>
-<text x="105" y="759" text-anchor="middle" font-size="11" fill="#fb923c" font-weight="700">Servo Motor</text>
-<text x="105" y="773" text-anchor="middle" font-size="7.5" fill="#9a3412">PWM · TPM0_CH2 · PTA5</text>
-<text x="105" y="786" text-anchor="middle" font-size="7.5" fill="#c2410c">50 Hz signal · VCC=5V ext</text>
-<text x="28" y="800" font-size="7" fill="#7c2d12">⚠ GND → board GND</text>
-<text x="28" y="811" font-size="7" fill="#7c2d12">Signal · VCC · GND</text>
-
-<line x1="250" y1="655" x2="250" y2="770" stroke="#ef4444" stroke-width="1.5"/>
-<line x1="190" y1="770" x2="250" y2="770" stroke="#ef4444" stroke-width="1.5"/>
-
-<polyline points="190,780 405,780 405,580 420,580" fill="none" stroke="#f97316" stroke-width="1.5" marker-end="url(#srv)"/>
-
-<line x1="105" y1="812" x2="105" y2="820" stroke="#64748b" stroke-width="1.5"/>
-<use href="#gnd" x="93" y="820" width="24" height="18"/>
-
-<rect x="230" y="740" width="170" height="72" rx="5" fill="#1a0a12" stroke="#ec4899" stroke-width="1.5"/>
-<text x="315" y="759" text-anchor="middle" font-size="11" fill="#f472b6" font-weight="700">Passive Buzzer</text>
-<text x="315" y="773" text-anchor="middle" font-size="7.5" fill="#9d174d">PWM · TPM1_CH0 · PTA12</text>
-<text x="315" y="786" text-anchor="middle" font-size="7.5" fill="#be185d">2 kHz · MOSFET gate drive</text>
-<text x="238" y="800" font-size="7" fill="#831843">⚠ GND → board GND</text>
-<text x="238" y="811" font-size="7" fill="#831843">Gate · VCC · GND</text>
-
-<line x1="250" y1="655" x2="315" y2="655" stroke="#ef4444" stroke-width="1.5"/>
-<line x1="315" y1="655" x2="315" y2="740" stroke="#ef4444" stroke-width="1.5"/>
-
-<polyline points="400,773 410,773 410,640 420,640" fill="none" stroke="#ec4899" stroke-width="1.5" marker-end="url(#buz)"/>
-
-<line x1="315" y1="812" x2="315" y2="820" stroke="#64748b" stroke-width="1.5"/>
-<use href="#gnd" x="303" y="820" width="24" height="18"/>
-
-<rect x="720" y="128" width="300" height="88" rx="5" fill="#110f1a" stroke="#8b5cf6" stroke-width="1.5"/>
-<text x="870" y="148" text-anchor="middle" font-size="11" fill="#a78bfa" font-weight="700">MMA8451Q (Onboard IMU)</text>
-<text x="870" y="163" text-anchor="middle" font-size="7.5" fill="#6d28d9">I2C · addr 0x1D</text>
-<text x="870" y="177" text-anchor="middle" font-size="7.5" fill="#7c3aed">SDA = PTE24 · SCL = PTE25</text>
-<text x="870" y="191" text-anchor="middle" font-size="7.5" fill="#5b21b6">3-axis accel → FFT vibration detect</text>
-<text x="870" y="205" text-anchor="middle" font-size="7.5" fill="#4c1d95">INT2_ACCEL → PTD1 (optional)</text>
-
-<polyline points="660,160 700,160 700,168 720,168" fill="none" stroke="#8b5cf6" stroke-width="1.5" marker-end="url(#i2c)"/>
-<polyline points="660,220 705,220 705,182 720,182" fill="none" stroke="#8b5cf6" stroke-width="1.5" marker-end="url(#i2c)"/>
-
-<rect x="720" y="248" width="300" height="72" rx="5" fill="#110f1a" stroke="#8b5cf6" stroke-width="1.5"/>
-<text x="870" y="268" text-anchor="middle" font-size="11" fill="#a78bfa" font-weight="700">Segment LCD (Onboard)</text>
-<text x="870" y="283" text-anchor="middle" font-size="7.5" fill="#6d28d9">4-digit · LUMEX LCD-S401M16KR</text>
-<text x="870" y="297" text-anchor="middle" font-size="7.5" fill="#7c3aed">Displays: LOCK / OPEN / UARN</text>
-<text x="870" y="311" text-anchor="middle" font-size="7.5" fill="#5b21b6">Driven by KL46 LCD controller</text>
-
-<polyline points="660,280 720,280" fill="none" stroke="#7c3aed" stroke-width="1.5" marker-end="url(#i2c)"/>
-
-<rect x="720" y="370" width="320" height="310" rx="5" fill="#0d1117" stroke="#1e2330" stroke-width="1"/>
-<text x="880" y="392" text-anchor="middle" font-size="10" fill="#94a3b8" font-weight="700" letter-spacing="1">PIN SUMMARY</text>
-<line x1="725" y1="398" x2="1035" y2="398" stroke="#1e2330" stroke-width="1"/>
-<text x="732" y="411" font-size="8" fill="#475569">PERIPHERAL</text>
-<text x="870" y="411" font-size="8" fill="#475569">PIN</text>
-<text x="940" y="411" font-size="8" fill="#475569">TIMER / FUNCTION</text>
-<line x1="725" y1="416" x2="1035" y2="416" stroke="#1e2330" stroke-width="1"/>
-
-<g font-size="8.5">
-  <text x="732" y="432" fill="#7dd3fc">RFID MOSI</text>  <text x="870" y="432" fill="#94a3b8">PTD6</text>  <text x="940" y="432" fill="#475569">SPI1_MOSI</text>
-  <text x="732" y="449" fill="#7dd3fc">RFID MISO</text>  <text x="870" y="449" fill="#94a3b8">PTD7</text>  <text x="940" y="449" fill="#475569">SPI1_MISO</text>
-  <text x="732" y="466" fill="#7dd3fc">RFID SCK</text>   <text x="870" y="466" fill="#94a3b8">PTD5</text>  <text x="940" y="466" fill="#475569">SPI1_SCK ★onboard LED</text>
-  <text x="732" y="483" fill="#7dd3fc">RFID CS</text>    <text x="870" y="483" fill="#94a3b8">PTD4</text>  <text x="940" y="483" fill="#475569">SPI1_PCS0</text>
-  <text x="732" y="500" fill="#fbbf24">RFID IRQ</text>   <text x="870" y="500" fill="#94a3b8">PTA13</text> <text x="940" y="500" fill="#475569">Port A edge IRQ</text>
-  <text x="732" y="517" fill="#34d399">Reed Switch</text><text x="870" y="517" fill="#94a3b8">PTC9</text>  <text x="940" y="517" fill="#475569">Port C edge IRQ</text>
-  <text x="732" y="534" fill="#fde68a">LED Strip</text>  <text x="870" y="534" fill="#94a3b8">PTE3</text>  <text x="940" y="534" fill="#475569">WS2812B Data</text>
-  <text x="732" y="551" fill="#fdba74">Servo</text>      <text x="870" y="551" fill="#94a3b8">PTA5</text>  <text x="940" y="551" fill="#475569">TPM0_CH2  50 Hz PWM</text>
-  <text x="732" y="568" fill="#f9a8d4">Buzzer Gate</text><text x="870" y="568" fill="#94a3b8">PTA12</text> <text x="940" y="568" fill="#475569">TPM1_CH0  2 kHz PWM</text>
-  <text x="732" y="585" fill="#a78bfa">IMU SDA</text>    <text x="870" y="585" fill="#94a3b8">PTE24</text> <text x="940" y="585" fill="#475569">I2C0_SCL</text>
-  <text x="732" y="602" fill="#a78bfa">IMU SCL</text>    <text x="870" y="602" fill="#94a3b8">PTE25</text> <text x="940" y="602" fill="#475569">I2C0_SDA</text>
-</g>
-<line x1="725" y1="610" x2="1035" y2="610" stroke="#1e2330" stroke-width="1"/>
-<text x="732" y="624" font-size="7" fill="#475569">★ PTD5 shared w/ onboard green LED — flicker during SPI is normal</text>
-
-<rect x="720" y="700" width="320" height="60" rx="5" fill="#1a0e0e" stroke="#dc2626" stroke-width="1.5" stroke-dasharray="5,2"/>
-<text x="880" y="722" text-anchor="middle" font-size="10" fill="#f87171" font-weight="700">⚠  CRITICAL: Common Ground Rule</text>
-<text x="880" y="738" text-anchor="middle" font-size="7.5" fill="#fca5a5">Servo &amp; Buzzer external 5V GND</text>
-<text x="880" y="752" text-anchor="middle" font-size="7.5" fill="#fca5a5">MUST connect to board GND  (e.g. J3 pin 14)</text>
-
-<rect x="20" y="848" width="680" height="44" rx="5" fill="#0d1117" stroke="#1e2330" stroke-width="1"/>
-<text x="30" y="862" font-size="7.5" fill="#475569" font-weight="600">LEGEND:</text>
-<line x1="78" y1="857" x2="102" y2="857" stroke="#38bdf8" stroke-width="2"/>
-<text x="106" y="862" font-size="7.5" fill="#64748b">SPI</text>
-<line x1="135" y1="857" x2="159" y2="857" stroke="#fbbf24" stroke-width="2" stroke-dasharray="5,2"/>
-<text x="163" y="862" font-size="7.5" fill="#64748b">IRQ</text>
-<line x1="192" y1="857" x2="216" y2="857" stroke="#10b981" stroke-width="2"/>
-<text x="220" y="862" font-size="7.5" fill="#64748b">GPIO Reed</text>
-<line x1="275" y1="857" x2="299" y2="857" stroke="#f59e0b" stroke-width="2"/>
-<text x="303" y="862" font-size="7.5" fill="#64748b">LED Data</text>
-<line x1="358" y1="857" x2="382" y2="857" stroke="#f97316" stroke-width="2"/>
-<text x="386" y="862" font-size="7.5" fill="#64748b">Servo PWM</text>
-<line x1="449" y1="857" x2="473" y2="857" stroke="#ec4899" stroke-width="2"/>
-<text x="477" y="862" font-size="7.5" fill="#64748b">Buzzer PWM</text>
-<line x1="545" y1="857" x2="569" y2="857" stroke="#8b5cf6" stroke-width="2"/>
-<text x="573" y="862" font-size="7.5" fill="#64748b">I2C Built-in</text>
-
-<text x="30" y="883" font-size="7.5" fill="#475569" font-weight="600">POWER:</text>
-<line x1="72" y1="878" x2="96" y2="878" stroke="#22c55e" stroke-width="2"/>
-<text x="100" y="883" font-size="7.5" fill="#64748b">3.3V (board)</text>
-<line x1="168" y1="878" x2="192" y2="878" stroke="#ef4444" stroke-width="2"/>
-<text x="196" y="883" font-size="7.5" fill="#64748b">5V ext</text>
-<line x1="234" y1="878" x2="258" y2="878" stroke="#64748b" stroke-width="2" stroke-dasharray="5,3"/>
-<text x="262" y="883" font-size="7.5" fill="#64748b">Shared GND</text>
-</svg>
-</div>
+*(Wiring diagram: coming soon)*
 
 ### Finite State Machine
 
@@ -442,6 +222,13 @@ stateDiagram-v2
 This dedicated-exit design was the direct result of identifying a security flaw in an earlier single-`ST_ALARM` version.
 
 ### Concurrency Architecture
+
+Before diving into the details, here is how the system's shared-memory interactions map to the two classic concurrency problems covered in class:
+
+| Textbook Pattern | Where it appears in the system | How we solved it |
+|------------------|-------------------------------|------------------|
+| **Producer-Consumer** | ISR → Task handoff via `sample_queue` / `uid_queue`; Task 1 → Task 2 handoff via `history_buffer` | Single semaphore + drop-on-full for ISR → Task; Blocking Lock + Snapshot for Task → Task |
+| **Readers-Writers** | Task 2 and Task 3 (Writers) ↔ Task 4 (Reader) over `system_state` | Blocking Lock + Condition Variable |
 
 #### How do ISRs safely hand off data to tasks?
 
