@@ -158,42 +158,29 @@ flowchart TD
 
 ### Hardware
 
-The FRDM-KL46Z is the controller. Peripherals are split into two power domains: low-current components are powered directly from the board (3.3 V rail or the onboard 5 V pin), while high-current components (servo, buzzer) are driven from a separate external 5 V supply with a common ground.
-
 **Pin assignments:**
 
 | Component | KL46Z Pin | Protocol / Function | Notes |
 |-----------|-----------|---------------------|-------|
-| IMU (MMA8451Q) | — | I²C (onboard) | Accelerometer used for vibration FFT |
+| IMU (MMA8451Q) | — | I²C (onboard) | Vibration FFT source |
 | LCD | — | onboard | Status display |
-| **MFRC522 VCC** | 3.3 V rail | Power | ⚠ Must use 3.3 V — connecting to 5 V destroys the module |
-| **MFRC522 GND** | Board GND | Common ground | |
-| **MFRC522 MOSI** | PTD6 | SPI1_MOSI | KL46Z → MFRC522 |
-| **MFRC522 MISO** | PTD7 | SPI1_MISO | MFRC522 → KL46Z (card UID return) |
-| **MFRC522 SCK** | PTD5 | SPI1_SCK | Shares the onboard green LED — it blinks during card scans, which is expected |
-| **MFRC522 CS / SS** | PTD4 | SPI1_PCS0 | Slave Select, active-low |
-| **MFRC522 IRQ** | PTA13 | GPIO edge interrupt | Port A has its own vector (`PORTA_IRQHandler`) — separates cleanly from reed-switch IRQ |
-| **MFRC522 RST (NRSTPD)** | Tied to 3.3 V | Always-high | Module resets on power-up; no software reset needed, so no GPIO is consumed |
-| **Reed Switch** | PTC9 | GPIO edge interrupt | `PORTC_PORTD_IRQHandler`; needs software pull-up |
+| **MFRC522 MOSI** | PTD6 | SPI1_MOSI | ⚠ VCC must be 3.3 V — 5 V destroys the module |
+| **MFRC522 MISO** | PTD7 | SPI1_MISO | |
+| **MFRC522 SCK** | PTD5 | SPI1_SCK | |
+| **MFRC522 CS / SS** | PTD4 | GPIO (active-low) | |
+| **MFRC522 IRQ** | PTA13 | GPIO edge interrupt | `PORTA_IRQHandler` (its own vector) |
+| **MFRC522 RST** | Tied to 3.3 V | — | Permanently high; saves a GPIO |
+| **Reed Switch** | PTC9 | GPIO edge interrupt | `PORTC_PORTD_IRQHandler`; software pull-up |
 | **Servo (PWM)** | PTA5 | `TPM0_CH2` | 50 Hz PWM |
-| **Buzzer (PWM base)** | PTA12 | `TPM1_CH0` | 2 kHz alarm tone; PTA12 drives an **S8050 NPN transistor** through a **1 kΩ base resistor**. The transistor acts as a low-side switch on the buzzer's external 5 V rail, isolating the KL46Z from inductive kickback and the high current the buzzer draws |
-| **LED Strip (WS2812B data)** | PTE3 | GPIO | Reuses Lab 2 expansion board's WS2812B (LED1 & LED2) — only 2 LEDs, so 5 V can be drawn safely from the board; expansion board has a built-in level shifter, so it's plug-and-play |
+| **Buzzer (PWM base)** | PTA12 | `TPM1_CH0` | 2 kHz tone; PTA12 drives the buzzer through an S8050 NPN low-side switch (1 kΩ base resistor) |
+| **LED Strip (WS2812B)** | PTE3 | GPIO | Lab 2 expansion board (LED1 & LED2) — plug-and-play |
 
-**Port allocation rationale.** Every pin was chosen against a specific KL46Z hardware constraint, not by convenience:
-
-- **Two independent interrupt vectors for two event sources.** Port A has its own vector (`PORTA_IRQHandler`); Port C and D share `PORTC_PORTD_IRQHandler`. Putting the RFID IRQ on PTA13 and the reed switch on PTC9 lets the hardware dispatch each event into a different ISR automatically — no `ISFR` bit-checking inside the handler, and the two handlers stay fully decoupled. (An alternative wiring guide suggested putting the MFRC522 IRQ on PTC8 to "share the IRQ with the reed switch"; we rejected this for exactly the opposite reason.)
-- **SPI1 must land on PTD4–PTD7.** These four pins are the only package pins multiplexed to the hardware SPI1 module; bit-banging SPI would steal far too many CPU cycles from FFT and scheduling.
-- **Servo and buzzer need independent TPM modules, not just independent channels.** All channels of a single TPM share one `MOD` register and therefore one output frequency. The servo needs 50 Hz and the buzzer needs ~2 kHz, so they cannot coexist on TPM0. The servo uses `TPM0_CH2` (PTA5) and the buzzer uses `TPM1_CH0` (PTA12) — two separate timers so each can run at its own frequency.
-- **The LED strip goes on Port E precisely because Port E cannot generate pin interrupts.** WS2812B only needs a fast GPIO toggle; spending a scarce Port A/C/D pin on it would waste the very resource the interrupt-driven sensors need.
-- **RST is tied to 3.3 V instead of a GPIO.** The MFRC522 only needs `NRSTPD` held high for normal operation; routing it to a GPIO just to drive it high permanently would waste a pin. The nearest candidate pin (PTC9) is already owned by the reed switch, so tying RST straight to 3.3 V is both safer and simpler.
+**Pin allocation constraints.** SPI1 can only land on PTD4–PTD7. Servo and buzzer need *separate* TPM modules (channels of one TPM share a single `MOD` register and therefore a single frequency), so they take TPM0 and TPM1 respectively. RFID IRQ (PTA13) and reed switch (PTC9) are placed on Ports A and C so the hardware dispatches them to two independent interrupt vectors with no shared `ISFR` check. The LED strip goes on Port E precisely because Port E has no pin-interrupt support — freeing the scarcer A/C/D pins for sensors that need them.
 
 **Power domains:**
 
-- 🟢 **Board-powered (3.3 V rail):** RFID reader, reed switch, LED strip (via Lab 2 expansion board), buzzer, and the onboard IMU/LCD. We deliberately avoid the onboard 5 V pin — drawing from it risks browning out the MCU under bursty loads.
-- 🔴 **External 5 V (separate supply, servo only):** The servo is the only component on the external rail. Its stall current spikes well above what the KL46Z regulator can provide, so isolating it to a separate supply keeps the MCU stable.
-
-**Critical wiring constraint — common ground.**
-The external 5 V supply's GND must be tied back to the board's GND (e.g. J3 pin 14). Without a shared ground reference, the PWM signal from `PTA5` to the servo will fail silently.
+- 🟢 **Board-powered:** RFID reader, reed switch, buzzer (switched by the NPN), LED strip (via expansion board), and the onboard IMU/LCD — all drawn from the KL46Z's 3.3 V or on-board 5 V pins.
+- 🔴 **External 5 V (servo only):** The servo's stall current exceeds what the board regulator can supply, so it runs from its own supply. The external GND must tie back to board GND (e.g. J3 pin 14) or the PWM reference drifts and the signal fails.
 
 #### Wiring Diagram
 
