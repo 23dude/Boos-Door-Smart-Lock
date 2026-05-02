@@ -196,7 +196,7 @@ flowchart TB
 
 #### Circuit Diagram
 
-*(Circuit diagram: coming soon)*
+![Circuit Diagram](finalcircuitdiagram.png)
 
 ### Finite State Machine
 
