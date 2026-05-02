@@ -57,7 +57,7 @@ While building the project, we learned that:
 
 The system uses two ISRs that capture hardware events as atomic flag-sets, and two concurrent tasks that handle all logic and hardware output.
 
-**Interrupt Handlers (ISRs) — flag-set only, < 1 µs each:**
+**Interrupt Handlers (ISRs) — flag-set only**
 
 | ISR | Trigger | Action |
 |-----|---------|--------|
@@ -174,20 +174,20 @@ flowchart TB
 
 | Component | KL46Z Pin | Protocol / Function | Notes |
 |-----------|-----------|---------------------|-------|
-| IMU (MMA8451Q) | — | I²C (onboard) | Vibration FFT source |
-| LCD | — | onboard | Status display |
-| **MFRC522 MOSI** | PTD6 | SPI1_MOSI | ⚠ VCC must be 3.3 V — 5 V destroys the module |
-| **MFRC522 MISO** | PTD7 | SPI1_MISO | |
-| **MFRC522 SCK** | PTD5 | SPI1_SCK | |
-| **MFRC522 CS / SS** | PTD4 | GPIO (active-low) | |
-| **MFRC522 IRQ** | PTA13 | GPIO edge interrupt | `PORTA_IRQHandler` (its own vector) |
-| **MFRC522 RST** | Tied to 3.3 V | — | Permanently high; saves a GPIO |
-| **Reed Switch** | PTC9 | GPIO edge interrupt | `PORTC_PORTD_IRQHandler`; software pull-up |
-| **Servo (PWM)** | PTA5 | `TPM0_CH2` | 50 Hz PWM |
-| **Buzzer (PWM base)** | PTA12 | `TPM1_CH0` | 2 kHz tone; PTA12 drives the buzzer through an S8050 NPN low-side switch (1 kΩ base resistor) |
-| **LED Strip (WS2812B)** | PTE3 | GPIO | Lab 2 expansion board (LED1 & LED2) — plug-and-play |
+| **IMU (MMA8451Q)** — I²C | PTE24 / PTE25 | I2C0_SCL / SDA | Onboard; PCB hardwired |
+| **IMU (MMA8451Q)** — interrupt | PTC5 | GPIO edge interrupt | `PORTC_PORTD_IRQHandler`; vibration threshold trigger |
+| **LCD** | — | Onboard SLCD | Status display; PCB hardwired |
+| **MFRC522** — SPI | PTD4 / PTD5 / PTD6 / PTD7 | SPI1 CS / SCK / MOSI / MISO | ⚠ VCC must be 3.3 V — 5 V destroys the module |
+| **MFRC522** — IRQ | PTA13 | GPIO edge interrupt | `PORTA_IRQHandler` — dedicated vector, no ISFR check needed |
+| **MFRC522** — RST | Tied to 3.3 V | — | Permanently high; saves a GPIO |
+| **Reed Switch** | PTC9 | GPIO edge interrupt | `PORTC_PORTD_IRQHandler`; shares ISR with IMU INT1 |
+| **Servo** | PTA5 | TPM0_CH2 | 50 Hz PWM |
+| **Buzzer** | PTE20 | TPM1_CH0 | 2 kHz PWM through NPN transistor switch; separate TPM from servo |
+| **LED Strip (WS2812B)** | PTE3 | GPIO bit-bang | Lab 2 expansion board; no interrupt needed |
 
-**Pin allocation constraints.** SPI1 can only land on PTD4–PTD7. Servo and buzzer need *separate* TPM modules (channels of one TPM share a single `MOD` register and therefore a single frequency), so they take TPM0 and TPM1 respectively. RFID IRQ (PTA13) and reed switch (PTC9) are placed on Ports A and C so the hardware dispatches them to two independent interrupt vectors with no shared `ISFR` check. The LED strip goes on Port E precisely because Port E has no pin-interrupt support — freeing the scarcer A/C/D pins for sensors that need them.
+**Pin allocation rationale.** Interrupt-driven sensors go to Port A/C; SPI signals are fixed to Port D by hardware; PWM outputs need a TPM-capable pin on Port A; simple outputs go to Port E.
+
+Placing RFID IRQ (PTA13) on Port A gives it a **dedicated interrupt vector** (`PORTA_IRQHandler`), while reed switch (PTC9) and IMU interrupt (PTC5) share Port C's vector (`PORTC_PORTD_IRQHandler`) — the hardware routes them automatically with no software ISFR check needed for RFID. Servo and buzzer use **separate TPM modules** (TPM0 and TPM1) because all channels within one TPM share a single frequency register, making it impossible to run 50 Hz and 2 kHz simultaneously from the same module. The LED strip goes on Port E precisely because Port E has no interrupt support, freeing the scarcer A/C pins for sensors.
 
 **Power domains:**
 
