@@ -55,81 +55,114 @@ While building the project, we learned that:
 
 ## System Overview
 
-The system has three layers: sensors trigger **interrupt handlers** that instantly capture events, a **Logic Task** that decides what the lock should do, and an **Output Task** that drives the physical hardware.
+The system uses two ISRs that capture hardware events as atomic flag-sets, and two concurrent tasks that handle all logic and hardware output.
 
-**Interrupt Handlers** fire the moment a hardware event occurs and immediately hand off a signal to the Logic Task — they do nothing else, keeping response time under 1 µs.
+**Interrupt Handlers (ISRs) — flag-set only, < 1 µs each:**
 
-| Interrupt | Triggered by | Passes to Logic Task |
-|-----------|-------------|----------------------|
-| RFID interrupt | Card tapped on reader | "A card was detected" |
-| Door interrupt | Reed switch edge | "Door state changed" |
-| Vibration interrupt | IMU motion threshold crossed | "Vibration detected" |
+| ISR | Trigger | Action |
+|-----|---------|--------|
+| **`PORTA_IRQHandler`** | MFRC522 IRQ pin falling edge (PTA13) | Sets `rfid_detected_flag`; clears ISFR; exits immediately |
+| **`PORTC_PORTD_IRQHandler`** | Reed switch either-edge (PTC9) **or** IMU INT1 falling (PTC5) | Sets `door_event_flag` or `vibration_flag` respectively; each source clears only its own ISFR bit |
 
-**Tasks** run concurrently on the microcontroller:
+Neither ISR reads SPI or I2C — all protocol work happens in task context to keep interrupt latency under 1 µs.
 
-| Task | Role |
-|------|------|
-| **Logic Task** | Runs every 10 ms; reads the signals from interrupts; runs the state machine to decide the lock state |
-| **Output Task** | Sleeps until the Logic Task signals a state change; then updates LCD, LEDs, servo, and buzzer |
+**Tasks:**
+
+| Task | Scheduling | Role |
+|------|-----------|------|
+| **`fsm_task`** | EDF real-time, 10 ms period | Polls the three flags each tick; reads RFID UID via polled SPI when card detected; runs the FSM (detection → handler → entry action); calls `fsm_set_state()` to update `system_state` and wake `io_task` |
+| **`io_task`** | Non-RT, event-driven | Sleeps on `cv_wait(&io_cv, &state_lock)` until signaled; snapshots `system_state` under the lock; drives all hardware outputs (LCD, WS2812, servo, buzzer) **outside** the lock; runs a 5 Hz beep loop during ALARM states |
+
+**Shared-state interface between tasks:**
+
+| Resource | Writer | Reader | Protection |
+|----------|--------|--------|------------|
+| `system_state`, `state_changed_flag`, `feedback_msg` | `fsm_task` (sole writer) | `io_task` | Blocking lock `state_lock` |
+| `rfid_detected_flag`, `door_event_flag`, `vibration_flag` | ISRs | `fsm_task` | Atomic `uint8_t` store — no lock needed |
+| `current_time` (sec + msec) | PIT1 hardware timer | Both tasks | `__disable_irq()` atomic snapshot helper |
+| `mfrc522_needs_reinit` | `io_task` (after buzzer off) | `fsm_task` (next tick) | Atomic `uint8_t` — reverse notification flag |
+
+The diagram below shows how events flow from hardware sensors through ISRs and tasks to the output peripherals.
 
 ```mermaid
-flowchart LR
-    subgraph SENSORS["Sensors"]
-        direction TB
-        S1["RFID Reader"]
-        S2["Reed Switch"]
-        S3["IMU (Vibration)"]
+flowchart TB
+    subgraph HW_IN["Hardware IRQ Sources"]
+        direction LR
+        H1["MFRC522 IRQ<br/>(PTA13)"]
+        H2["Reed Switch<br/>(PTC9)"]
+        H3["IMU INT1<br/>(PTC5)"]
     end
 
-    subgraph ISRS["Interrupt Handlers\n(fire instantly on event)"]
-        direction TB
-        I1["RFID Interrupt"]
-        I2["Door Interrupt"]
-        I3["Vibration Interrupt"]
+    subgraph ISRS["ISRs — flag-set only, &lt;1 µs"]
+        direction LR
+        ISR1["PORTA_IRQHandler"]
+        ISR2["PORTC_PORTD_IRQHandler"]
     end
 
-    LOGIC["Logic Task\n(every 10 ms)\nruns state machine"]
-    STATE(["Lock State\nLOCKED / UNLOCKED\n/ ALARM"])
-    OUTPUT["Output Task\n(wakes on change)\ndrives hardware"]
-
-    subgraph OUTPUTS["Outputs"]
-        direction TB
-        O1["LCD"]
-        O2["LEDs"]
-        O3["Servo"]
-        O4["Buzzer"]
+    subgraph FLAGS["Atomic flags (ISR → task handoff)"]
+        direction LR
+        F1["rfid_detected_flag"]
+        F2["door_event_flag"]
+        F3["vibration_flag"]
     end
 
-    S1 --> I1
-    S2 --> I2
-    S3 --> I3
+    FSM["fsm_task<br/>(EDF RT, 10 ms)<br/><i>poll flags → FSM logic → fsm_set_state()</i>"]
+    IO["io_task<br/>(non-RT, event-driven)<br/><i>cv_wait → snapshot → drive hardware</i>"]
 
-    I1 -->|signal| LOGIC
-    I2 -->|signal| LOGIC
-    I3 -->|signal| LOGIC
+    SS["system_state<br/>state_lock + io_cv"]
 
-    LOGIC -->|updates| STATE
-    STATE -->|wakes| OUTPUT
-    OUTPUT --> OUTPUTS
+    subgraph HW_OUT["Hardware Outputs"]
+        direction LR
+        LCD["LCD"]
+        LED["WS2812 LEDs"]
+        SERVO["Servo Motor"]
+        BUZ["Buzzer"]
+    end
 
-    classDef sensor  fill:#d9f2d9,stroke:#2e7d32,stroke-width:2px
-    classDef isr     fill:#ffd6d6,stroke:#c62828,stroke-width:2px
-    classDef task    fill:#d6e8ff,stroke:#1565c0,stroke-width:2px
-    classDef state   fill:#ecd9ff,stroke:#6a1b9a,stroke-width:2px
-    classDef out     fill:#d9f2d9,stroke:#2e7d32,stroke-width:2px
+    H1 --> ISR1
+    H2 --> ISR2
+    H3 --> ISR2
 
-    class S1,S2,S3 sensor
-    class I1,I2,I3 isr
-    class LOGIC,OUTPUT task
-    class STATE state
-    class O1,O2,O3,O4 out
+    ISR1 --> F1
+    ISR2 --> F2
+    ISR2 --> F3
+
+    F1 --> FSM
+    F2 --> FSM
+    F3 --> FSM
+
+    FSM -->|"cv_signal (under lock)"| SS
+    SS -->|"cv_wait wakeup"| IO
+
+    IO --> LCD
+    IO --> LED
+    IO --> SERVO
+    IO --> BUZ
+
+    IO -.->|"mfrc522_needs_reinit<br/>(after buzz, atomic flag)"| FSM
+
+    classDef hw     fill:#d9f2d9,stroke:#2e7d32,stroke-width:2px
+    classDef isr    fill:#ffd6d6,stroke:#c62828,stroke-width:2px
+    classDef flag   fill:#fff4cc,stroke:#b8860b,stroke-width:2px
+    classDef task   fill:#d6e8ff,stroke:#1565c0,stroke-width:2px
+    classDef shared fill:#ecd9ff,stroke:#6a1b9a,stroke-width:2px
+    classDef out    fill:#d9f2d9,stroke:#2e7d32,stroke-width:2px
+
+    class H1,H2,H3 hw
+    class ISR1,ISR2 isr
+    class F1,F2,F3 flag
+    class FSM,IO task
+    class SS shared
+    class LCD,LED,SERVO,BUZ out
 ```
 
 **Legend:**
-- 🟩 **Sensors / Outputs** — physical hardware
-- 🟥 **Interrupt Handlers** — instant event capture; hand off a signal and exit
-- 🟦 **Tasks** — concurrent workers; Logic Task owns all decisions, Output Task owns all hardware
-- 🟪 **Lock State** — the shared decision that connects the two tasks
+
+- 🟩 **Sensors / Outputs** — physical hardware sources and output peripherals
+- 🟥 **ISRs** — two ultra-short handlers; set one flag each and exit immediately
+- 🟨 **Atomic flags** — single-byte ISR-to-task handoff; no lock required
+- 🟦 **Tasks** — `fsm_task` owns all FSM logic; `io_task` owns all hardware output
+- 🟪 **Shared state** — `system_state` protected by blocking lock + condition variable
 
 *(Video: coming soon)*
 
