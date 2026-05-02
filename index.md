@@ -22,135 +22,147 @@ The Markdown interface is easy, but if you would like to do something different 
 
 ## Introduction
 
-Our project is a Smart Lock System that detects intruders who try to break in. Built on the FRDM-KL46Z with an onboard IMU and LCD, plus an external RFID reader, servo motor, reed switch, LED strip, and buzzer with a custom 3D-printed door.
+Our project is a Smart Lock System that unlocks for valid users and detects intruders who try to break in. Built on the FRDM-KL46Z with an onboard IMU (for vibration detection) and LCD, plus an external RFID reader, servo motor, reed switch, WS2812 LEDs, and passive buzzer with a custom 3D-printed door.
 
 **How it works:**
 
 - When a user scans a valid student ID, the door unlocks.
-- When someone tries to open the door without scanning a valid ID first, the system detects unusual vibration via FFT-based analysis and triggers an alarm until a valid ID disarms the system.
-- The door also automatically locks after it is closed, and triggers the alarm if the door remains open for too long.
+- When someone tries to open the door without scanning a valid ID first, the system detects unusual vibration and triggers an alarm until a valid ID disarms it.
+- The door automatically re-locks after it is closed.
+- If the door remains open too long, the alarm triggers until a valid ID disarms it.
 
 ### Key Concepts Applied
 
 We utilize many key concepts of system design taught in class. Our system:
 
 - Implements **real-time scheduling (EDF)**
-- Uses **SPI and I2C** communication protocols
-- Applies **separation of concerns** to handle ISR-Task and Task-Task shared memory
-- Solves **Producer-Consumer synchronization** under severely mismatched rates
+- Implements **Mesa-Style Condition Variables** to eliminate CPU waste
+- Applies **blocking locks** to protect shared state between tasks
+- **Disables interrupts** to protect shared state between ISRs and tasks
+- Uses **SPI and I2C communication protocols**
 - Uses a **Finite State Machine** for system logic
 
 ### What We Learned
 
 While building the project, we learned that:
 
-- Calling `P()`, `wait`, or `lock` inside an ISR causes deadlock.
-- The `__disable_irq()` window must be kept minimal.
-- Holding a lock through heavy work (FFT, I/O) blocks everyone else — the solution is to copy a snapshot, release the lock, then do the slow part in private.
-- System design must be as precise as possible from the beginning to prevent concurrency bugs.
+- **Hardware is really tricky!** 
+- Keep ISRs short (preferably atomic flag-sets only) — never use locks inside ISRs
+- Hardware offloading beats software complexity
+- Hardware EMI requires software workarounds
+- Build and test in small steps — it's much easier to debug 
+- Dedicated hardware timers prevent timing conflicts between peripherals
 
 ## System Overview
 
-The system runs three interrupt handlers (ISRs) that quickly capture hardware events, and four concurrent tasks that process the data and drive the outputs.
+The system uses two ISRs that capture hardware events as atomic flag-sets, and two concurrent tasks that handle all logic and hardware output.
 
-**Interrupt Handlers (ISRs):**
+**Interrupt Handlers (ISRs) — flag-set only, < 1 µs each:**
 
 | ISR | Trigger | Action |
 |-----|---------|--------|
-| **PIT ISR** | 100 Hz timer | Samples the IMU and enqueues into `sample_queue` |
-| **RFID GPIO ISR** | MFRC522 IRQ pin falling edge (PTA13) | Sets `rfid_event` flag; Task 3 then reads the UID via polled SPI and enqueues into `uid_queue` |
-| **Reed GPIO ISR** | Reed switch edge (PTC9) | Sets `door_closed_flag` |
+| **`PORTA_IRQHandler`** | MFRC522 IRQ pin falling edge (PTA13) | Sets `rfid_detected_flag`; clears ISFR; exits immediately |
+| **`PORTC_PORTD_IRQHandler`** | Reed switch either-edge (PTC9) **or** IMU INT1 falling (PTC5) | Sets `door_event_flag` or `vibration_flag` respectively; each source clears only its own ISFR bit |
+
+Neither ISR reads SPI or I2C — all protocol work happens in task context to keep interrupt latency under 1 µs.
 
 **Tasks:**
 
-| Task | Role |
-|------|------|
-| **Task 1 — Buffer Update** | Collects new samples into the shared history buffer |
-| **Task 2 — FFT Analysis** | Detects abnormal vibration via frequency analysis |
-| **Task 3 — State Machine** | Validates RFID, tracks door closure and timeouts |
-| **Task 4 — Output Driver** | Updates the LCD, LED strip, servo motor, and buzzer |
+| Task | Scheduling | Role |
+|------|-----------|------|
+| **`fsm_task`** | EDF real-time, 10 ms period | Polls the three flags each tick; reads RFID UID via polled SPI when card detected; runs the FSM (detection → handler → entry action); calls `fsm_set_state()` to update `system_state` and wake `io_task` |
+| **`io_task`** | Non-RT, event-driven | Sleeps on `cv_wait(&io_cv, &state_lock)` until signaled; snapshots `system_state` under the lock; drives all hardware outputs (LCD, WS2812, servo, buzzer) **outside** the lock; runs a 5 Hz beep loop during ALARM states |
 
-The diagram below shows how data flows from the hardware sensors, through the interrupt handlers and tasks, to the output peripherals.
+**Shared-state interface between tasks:**
+
+| Resource | Writer | Reader | Protection |
+|----------|--------|--------|------------|
+| `system_state`, `state_changed_flag`, `feedback_msg` | `fsm_task` (sole writer) | `io_task` | Blocking lock `state_lock` |
+| `rfid_detected_flag`, `door_event_flag`, `vibration_flag` | ISRs | `fsm_task` | Atomic `uint8_t` store — no lock needed |
+| `current_time` (sec + msec) | PIT1 hardware timer | Both tasks | `__disable_irq()` atomic snapshot helper |
+| `mfrc522_needs_reinit` | `io_task` (after buzzer off) | `fsm_task` (next tick) | Atomic `uint8_t` — reverse notification flag |
+
+The diagram below shows how events flow from hardware sensors through ISRs and tasks to the output peripherals.
 
 ```mermaid
-flowchart TD
-    %% Inputs
-    IMU["IMU Sensor"]
-    RFID["RFID Reader"]
-    REED["Reed Switch"]
+flowchart TB
+    subgraph HW_IN["Hardware IRQ Sources"]
+        direction LR
+        H1["MFRC522 IRQ<br/>(PTA13)"]
+        H2["Reed Switch<br/>(PTC9)"]
+        H3["IMU INT1<br/>(PTC5)"]
+    end
 
-    %% ISRs
-    PIT["PIT ISR"]
-    SPI["RFID GPIO ISR<br/>(PTA13 falling edge)"]
-    GPIO["Reed GPIO ISR<br/>(PTC9)"]
+    subgraph ISRS["ISRs — flag-set only, &lt;1 µs"]
+        direction LR
+        ISR1["PORTA_IRQHandler"]
+        ISR2["PORTC_PORTD_IRQHandler"]
+    end
 
-    %% Queues / flags
-    SQ["sample_queue"]
-    UQ["rfid_event"]
-    FLAG["door_closed_flag"]
+    subgraph FLAGS["Atomic flags (ISR → task handoff)"]
+        direction LR
+        F1["rfid_detected_flag"]
+        F2["door_event_flag"]
+        F3["vibration_flag"]
+    end
 
-    %% Tasks
-    T1["Task 1<br/>Buffer Update<br/><i>collects new samples<br/>into the history buffer</i>"]
-    T2["Task 2<br/>FFT Analysis<br/><i>detects abnormal vibration<br/>via frequency analysis</i>"]
-    T3["Task 3<br/>State Machine<br/><i>validates RFID, tracks door<br/>closure and timeouts</i>"]
-    T4["Task 4<br/>Output Driver<br/><i>updates LCD, LED,<br/>servo and buzzer</i>"]
+    FSM["fsm_task<br/>(EDF RT, 10 ms)<br/><i>poll flags → FSM logic → fsm_set_state()</i>"]
+    IO["io_task<br/>(non-RT, event-driven)<br/><i>cv_wait → snapshot → drive hardware</i>"]
 
-    %% Shared
-    HB["history_buffer"]
-    SS["system_state"]
+    SS["system_state<br/>state_lock + io_cv"]
 
-    %% Outputs
-    LCD["LCD"]
-    SERVO["Servo Motor"]
-    LED["LED Strip"]
-    BUZ["Buzzer"]
+    subgraph HW_OUT["Hardware Outputs"]
+        direction LR
+        LCD["LCD"]
+        LED["WS2812 LEDs"]
+        SERVO["Servo Motor"]
+        BUZ["Buzzer"]
+    end
 
-    IMU --> PIT
-    RFID --> SPI
-    REED --> GPIO
+    H1 --> ISR1
+    H2 --> ISR2
+    H3 --> ISR2
 
-    PIT --> SQ
-    SPI --> UQ
-    GPIO --> FLAG
+    ISR1 --> F1
+    ISR2 --> F2
+    ISR2 --> F3
 
-    SQ --> T1
-    UQ --> T3
-    FLAG --> T3
+    F1 --> FSM
+    F2 --> FSM
+    F3 --> FSM
 
-    T1 --> HB
-    HB --> T2
+    FSM -->|"cv_signal (under lock)"| SS
+    SS -->|"cv_wait wakeup"| IO
 
-    T2 --> SS
-    T3 --> SS
-    SS --> T4
+    IO --> LCD
+    IO --> LED
+    IO --> SERVO
+    IO --> BUZ
 
-    T4 --> LCD
-    T4 --> SERVO
-    T4 --> LED
-    T4 --> BUZ
+    IO -.->|"mfrc522_needs_reinit<br/>(after buzz, atomic flag)"| FSM
 
     classDef hw     fill:#d9f2d9,stroke:#2e7d32,stroke-width:2px
     classDef isr    fill:#ffd6d6,stroke:#c62828,stroke-width:2px
-    classDef queue  fill:#fff4cc,stroke:#b8860b,stroke-width:2px
+    classDef flag   fill:#fff4cc,stroke:#b8860b,stroke-width:2px
     classDef task   fill:#d6e8ff,stroke:#1565c0,stroke-width:2px
     classDef shared fill:#ecd9ff,stroke:#6a1b9a,stroke-width:2px
-    classDef io     fill:#d9f2d9,stroke:#2e7d32,stroke-width:2px
+    classDef out    fill:#d9f2d9,stroke:#2e7d32,stroke-width:2px
 
-    class IMU,RFID,REED hw
-    class PIT,SPI,GPIO isr
-    class SQ,UQ,FLAG queue
-    class T1,T2,T3,T4 task
-    class HB,SS shared
-    class LCD,SERVO,LED,BUZ io
+    class H1,H2,H3 hw
+    class ISR1,ISR2 isr
+    class F1,F2,F3 flag
+    class FSM,IO task
+    class SS shared
+    class LCD,LED,SERVO,BUZ out
 ```
 
 **Legend:**
 
-- 🟩 **Sensors / Outputs** — physical inputs (IMU, RFID, reed switch) and outputs (LCD, servo, LED, buzzer)
-- 🟥 **ISRs** — tiny interrupt handlers that quickly buffer incoming data
-- 🟨 **ISR-Task shared** (queues / flags) — handoff buffers between interrupt handlers and tasks
-- 🟦 **Tasks** — four concurrent workers, each responsible for one job
-- 🟪 **Task-Task shared** (buffers / state) — the history buffer and the global system state
+- 🟩 **Sensors / Outputs** — physical hardware sources and output peripherals
+- 🟥 **ISRs** — two ultra-short handlers; set one flag each and exit immediately
+- 🟨 **Atomic flags** — single-byte ISR-to-task handoff; no lock required
+- 🟦 **Tasks** — `fsm_task` owns all FSM logic; `io_task` owns all hardware output
+- 🟪 **Shared state** — `system_state` protected by blocking lock + condition variable
 
 *(Video: coming soon)*
 
