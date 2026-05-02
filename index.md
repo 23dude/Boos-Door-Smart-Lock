@@ -200,25 +200,36 @@ Placing RFID IRQ (PTA13) on Port A gives it a **dedicated interrupt vector** (`P
 
 ### Finite State Machine
 
-The system has 4 states. The two writers identified above split the work by **scope**: Task 2 writes only `ST_ALARM_VIBRATION` — the vibration alarm goes directly from FFT detection to the state machine without routing through Task 3. Task 3 handles every other transition (RFID authentication, door closure, timeout).
+The system has 4 states. All state transitions are handled exclusively by the Logic Task (`fsm_task`) through a three-layer pipeline: a **detection layer** that reads sensor signals each tick, a **handler** that looks up the transition table, and **entry actions** that update the system state and reset timers.
+
+**States:**
+
+| State | Meaning | LCD | LEDs | Servo |
+|-------|---------|-----|------|-------|
+| `LOCKED` | Door locked, idle | `SHUt` | Red | 0° |
+| `UNLOCKED` | Door unlocked, waiting to close | `OPEn` | Green | 90° |
+| `ALARM_TIMEOUT` | Door left open > 5 s | `HELP` | Red 5 Hz flash | Hold 90° |
+| `ALARM_VIBRATION` | Motion detected while locked | `ALAr` | Red 5 Hz flash | Hold 0° |
 
 ```mermaid
 stateDiagram-v2
-    [*] --> ST_LOCKED
-    ST_LOCKED --> ST_UNLOCKED : EV_RFID_VALID (Task 3)
-    ST_LOCKED --> ST_ALARM_VIBRATION : EV_VIBRATION (Task 2)
-    ST_UNLOCKED --> ST_LOCKED : EV_DOOR_CLOSED (Task 3)
-    ST_UNLOCKED --> ST_ALARM_TIMEOUT : EV_TIMEOUT (Task 3)
-    ST_ALARM_VIBRATION --> ST_UNLOCKED : EV_RFID_VALID (Task 3)
-    ST_ALARM_TIMEOUT --> ST_LOCKED : EV_DOOR_CLOSED (Task 3)
+    [*] --> LOCKED
+    LOCKED --> UNLOCKED : valid card scanned
+    LOCKED --> ALARM_VIBRATION : vibration detected
+    UNLOCKED --> LOCKED : door closed
+    UNLOCKED --> ALARM_TIMEOUT : door open > 5 s
+    ALARM_VIBRATION --> LOCKED : valid card (dismissal)
+    ALARM_TIMEOUT --> LOCKED : door closed
 ```
 
-**Key design decision — mutually exclusive alarm exits.** The two alarm sub-states have completely non-overlapping exit paths:
+**Key design decision — mutually exclusive alarm exits.** The two alarm states have completely non-overlapping exit conditions:
 
-- `ST_ALARM_VIBRATION` is cleared **only** by a valid card scan. `EV_DOOR_CLOSED` is ignored — otherwise an intruder could silence the alarm simply by opening and re-closing the door.
-- `ST_ALARM_TIMEOUT` is cleared **only** by physically closing the door. A card scan is ignored — the user must actually fix the problem they caused.
+- `ALARM_VIBRATION` is dismissed **only** by a valid card scan. Closing the door is ignored — an intruder cannot silence the alarm by briefly closing and reopening the door.
+- `ALARM_TIMEOUT` is dismissed **only** by physically closing the door. A card scan is ignored — the user must fix the problem (close the door) rather than tap out of the alarm.
 
-This dedicated-exit design was the direct result of identifying a security flaw in an earlier single-`ST_ALARM` version.
+This was a direct response to a security flaw found in an earlier single-`ALARM` design.
+
+**EMI-aware alarm design.** Both alarm states run the buzzer at 5 Hz (100 ms ON / 100 ms OFF) rather than continuously. The OFF window lets the buzzer's switching noise dissipate so the RFID reader's SPI bus can operate cleanly — critical for `ALARM_VIBRATION` where a card tap must be readable to dismiss the alarm. In `ALARM_TIMEOUT`, the reed switch IRQ is corrupted by buzzer EMI, so the system falls back to directly polling the pin 3 consecutive times to confirm the door is closed.
 
 ### Concurrency Architecture
 
