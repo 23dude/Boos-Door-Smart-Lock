@@ -240,7 +240,7 @@ This split means each task can be reasoned about and debugged independently.
 
 Shared resources require concurrency protection. Three mechanisms are used, chosen by two factors:
 
-1. **Who shares the resource** — ISR ↔ task, or task ↔ task? An ISR cannot block or wait, so a blocking lock is simply not available at the ISR boundary regardless of how critical the data is.
+1. **Who shares the resource** — ISR ↔ task, or task ↔ task? An ISR cannot block or wait, so we cannot use blocking lock inside ISR. The only method is to disable interrupt but must keep it as short as possible. The standard mechanism to protect task and task shared resources is using locks, in our system (single-core), blocking lock is the only way.
 2. **Data width** — 1 byte or multi-word? On the Cortex-M0+, a single-byte store (`STRB`) is one instruction and hardware-atomic, requiring no further protection. A multi-word read cannot be done atomically in one instruction and needs an explicit snapshot.
 
 #### 1. ISR → `fsm_task`: atomic flag
