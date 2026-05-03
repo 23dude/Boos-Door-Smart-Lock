@@ -1,0 +1,62 @@
+---
+---
+
+@import "{{ site.theme }}";
+
+/* Your custom styles - these will override or add to the minimal theme */
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  max-width: 1000px;
+  margin: 0 auto;
+  padding: 2rem;
+  background: #fafbfc;
+}
+
+.wrapper {
+  width: 100%;
+  max-width: 1000px;
+  margin: 0 auto;
+}
+
+section {
+  background: white;
+  padding: 2rem;
+  border-radius: 16px;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+}
+
+h1, h2, h3 {
+  color: #1a1e24;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+h1 { border-bottom: 3px solid #0366d6; display: inline-block; padding-bottom: 0.25rem; }
+h2 { border-bottom: 1px solid #e1e4e8; padding-bottom: 0.25rem; }
+
+a { color: #0366d6; text-decoration: none; }
+a:hover { text-decoration: underline; }
+
+/* Make Mermaid diagrams look nice */
+.mermaid {
+  background: #f6f8fa;
+  padding: 1.5rem;
+  border-radius: 12px;
+  margin: 1.5rem 0;
+  text-align: center;
+}
+
+code {
+  background: #f1f3f5;
+  padding: 0.2rem 0.4rem;
+  border-radius: 6px;
+  font-family: 'JetBrains Mono', 'SF Mono', monospace;
+}
+
+pre {
+  background: #1e1e2f;
+  padding: 1rem;
+  border-radius: 12px;
+  overflow-x: auto;
+}

@@ -1,3 +1,5 @@
 remote_theme: pages-themes/minimal
 plugins:
 - jekyll-remote-theme # add this line to you plugin list if you are using a different setup
+head_includes:
+  - '<link href="https://fonts.googleapis.com/css2?family=Inter:opsz@14..32&display=swap" rel="stylesheet">'
