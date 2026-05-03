@@ -225,7 +225,7 @@ stateDiagram-v2
 - `ALARM_VIBRATION` is dismissed **only** by a valid card scan. Closing the door is ignored — an intruder cannot silence the alarm by briefly closing and reopening the door.
 - `ALARM_TIMEOUT` is dismissed **only** by physically closing the door. A card scan is ignored — the user must fix the problem (close the door) rather than tap out of the alarm.
 
-This was a direct response to a security flaw found in an earlier single-`ALARM` design.
+This was a direct response to a security flaw in an earlier single-`ALARM` design: an intruder could trigger the vibration alarm and then briefly close/reopen the door to silence it without ever presenting a valid card. Splitting `ALARM` into two states with mutually exclusive exits closes that bypass — the dismissal credential matches the threat.
 
 **EMI-aware alarm design.** Both alarm states run the buzzer at 5 Hz (100 ms ON / 100 ms OFF) rather than continuously. The OFF window lets the buzzer's switching noise dissipate so the RFID reader's SPI bus can operate cleanly — critical for `ALARM_VIBRATION` where a card tap must be readable to dismiss the alarm. In `ALARM_TIMEOUT`, the reed switch IRQ is corrupted by buzzer EMI, so the system falls back to directly polling the pin 3 consecutive times to confirm the door is closed.
 
