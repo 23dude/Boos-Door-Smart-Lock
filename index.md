@@ -319,7 +319,7 @@ static inline realtime_t current_time_snapshot(void) {
 | Task | Queue | Why |
 |------|-------|-----|
 | **`fsm_task`** | RT (EDF) | Must enforce the 10 s unlock timeout and 50 ms debounce — hard deadlines |
-| **`io_task`** | Non-RT (general) | LCD writes and servo motion are slow background output; no hard deadline |
+| **`io_task`** | Non-RT, event-driven | LCD writes and servo motion are slow background output; no hard deadline |
 
 `fsm_task` is the only **real-time task**, registered with EDF at a 10 ms period. It self-renews at the end of each tick using logical time accumulation rather than reading the current clock:
 
@@ -376,7 +376,22 @@ Each test lives under `hardware_tests/<peripheral>/` and can be flashed independ
 
 ### Integration Testing
 
-Once every peripheral passed in isolation, we verified the full system by physically walking through each FSM transition: scanning a valid card unlocks the servo, closing the door re-locks it, leaving the door open past the timeout triggers `ST_ALARM_TIMEOUT`, and shaking the locked enclosure triggers `ST_ALARM_VIBRATION`. We specifically confirmed the **exclusive-exit design** of the two alarm states — a card scan cannot silence `ST_ALARM_TIMEOUT`, and closing the door cannot silence `ST_ALARM_VIBRATION` — which was the security property that motivated splitting the original single `ST_ALARM` into two dedicated sub-states.
+We integrated the system incrementally, one peripheral or subsystem at a time, and confirmed each step before moving to the next.
+
+| Step | What was added | Key challenge / pass criterion |
+|------|---------------|-------------------------------|
+| **1** | EDF scheduler + 2-task skeleton | `fsm_task` promoted on time each 10 ms tick; no deadline miss |
+| **2a–c** | RFID auth flow wired into FSM | Valid card → `ST_UNLOCKED`; invalid card → DENIED feedback; distinct UIDs confirmed |
+| **2e-i** | Servo (PTA5) + buzzer (PTE20) integrated separately | Servo reaches 0°/90° reliably; buzzer EMI corrupts MFRC522 SPI → fixed with deferred re-init after buzz |
+| **2e-ii** | Servo + buzzer + RFID coexisting | Phantom detects and AntiColl timeouts during buzzer ON eliminated |
+| **2e-iii** | WS2812B LED strip (Lab 2 ASM ported to 48 MHz) | 2-LED daisy chain shows correct colors; ALARM 5 Hz flash works |
+| **3a** | `fsm_task` work-time profiled → EDF period set to 10 ms | Bimodal work-time distribution measured; PIT LDVAL 1.6× offset corrected |
+| **3b** | Reed switch (PTC9) door-close detection | `ST_UNLOCKED` → `ST_LOCKED` on door close; 50 ms debounce eliminates spurious edges |
+| **3c** | `ST_ALARM_TIMEOUT` (door open > 5 s) | Alarm triggers reliably; buzzer EMI floods reed IRQ → polling fallback confirms door closed |
+| **4** | `ST_ALARM_VIBRATION` (MMA8451Q hardware transient) | 5 Hz beep creates SPI window for card dismissal; grace period + lockout prevents false re-triggers |
+| **5** | FSM refactored to detection / handler / entry-action layers | Behavior 100% equivalent; transition logic centralized in one table |
+| **6** | Dummy tasks removed; busy-loop delays → wall-clock delays | Timing no longer depends on iteration-count calibration |
+| **7** | `cv_wait` replaces polling in `io_task` | `io_task` consumes 0% CPU while idle; `fsm_task` scheduled with sub-µs latency via TFLG1 polling loop |
 
 ## Resources
 - Cite the resources you used for this project. If this is based on another codebase, link it here. If you did not use any other code, please still include this section and state that you did everything from scratch. 
