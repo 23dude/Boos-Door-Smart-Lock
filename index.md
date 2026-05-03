@@ -388,6 +388,8 @@ Each test lives under `hardware_tests/<peripheral>/` and can be flashed independ
 
 We integrated the system incrementally, one peripheral or subsystem at a time, and confirmed each step before moving to the next.
 
+Every step's source snapshot is preserved in the repo at `smart_lock_integration/source/main_step*.c` (excluded from build via `.cproject` so the active firmware compiles cleanly). The active integrated firmware is `smart_lock_integration/source/main.c`.
+
 | Step | What was added | Key challenge / pass criterion |
 |------|---------------|-------------------------------|
 | **1** | EDF scheduler + 2-task skeleton | `fsm_task` promoted on time each 10 ms tick; no deadline miss |
