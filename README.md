@@ -68,6 +68,52 @@ width: atomic `uint8_t` flags (ISR → task), blocking lock + condition variable
 helper for the multi-word `current_time`. Detailed rationale + code snippets
 are on the project website (System Description → Concurrency Architecture).
 
+```mermaid
+flowchart TB
+    subgraph HWIN["Hardware IRQ sources"]
+        direction LR
+        H1["MFRC522 IRQ<br/>(PTA13, PORTA)"]
+        H2["Reed switch<br/>(PTC9, PORTC)"]
+        H3["IMU INT1<br/>(PTC5, PORTC)"]
+    end
+
+    subgraph FLG["ISR-set atomic flags"]
+        direction LR
+        F1[rfid_detected_flag]
+        F2[door_event_flag]
+        F3[vibration_flag]
+    end
+
+    H1 -->|set flag| F1
+    H2 -->|set flag| F2
+    H3 -->|set flag| F3
+
+    FSM["fsm_task<br/>(EDF RT, 10 ms, sole writer)<br/>detection → handler → entry → set_state"]
+
+    F1 --> FSM
+    F2 --> FSM
+    F3 --> FSM
+
+    IO["io_task<br/>(non-RT, sole reader/driver)<br/>snapshot state → drive hardware outside lock<br/>ALARM idle: 5 Hz beep + WS2812 flash"]
+
+    FSM -->|"state_changed_flag = 1<br/>(under state_lock + cv_signal)"| IO
+
+    subgraph HWOUT["Hardware drivers"]
+        direction LR
+        D1["LCD SLCD<br/>(PTB/C/D/E)"]
+        D2["WS2812 ASM<br/>(PTE3 GPIO)"]
+        D3["Servo TPM<br/>(PTA5 PWM)"]
+        D4["Buzzer TPM<br/>(PTE20 PWM)"]
+    end
+
+    IO --> D1
+    IO --> D2
+    IO --> D3
+    IO --> D4
+
+    IO -.->|"mfrc522_needs_reinit = 1<br/>(post-buzz reverse notify)"| FSM
+```
+
 ## Finite State Machine
 
 | State | Meaning | LCD | LEDs | Servo |
