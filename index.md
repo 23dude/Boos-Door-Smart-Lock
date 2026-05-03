@@ -200,7 +200,7 @@ Placing RFID IRQ (PTA13) on Port A gives it a **dedicated interrupt vector** (`P
 
 ### Finite State Machine
 
-The system has 4 states. All state transitions are handled exclusively by the Logic Task (`fsm_task`) through a three-layer pipeline: a **detection layer** that reads sensor signals each tick, a **handler** that looks up the transition table, and **entry actions** that update the system state and reset timers.
+The system has 4 states. All state transitions are handled exclusively by `fsm_task` through a three-layer pipeline: a **detection layer** that reads sensor signals each tick, a **handler** that looks up the transition table, and **entry actions** that update the system state and reset timers.
 
 **States:**
 
@@ -233,13 +233,23 @@ This was a direct response to a security flaw found in an earlier single-`ALARM`
 
 ### Concurrency Architecture
 
-Two tasks run concurrently and share `system_state`. The concurrency design uses three mechanisms, each matched to the severity of the race it protects against.
+Two tasks run concurrently and share `system_state`. The concurrency design uses three mechanisms. The choice of mechanism is determined by two factors — not by the severity of the race:
 
-#### 1. ISR → Logic Task: atomic flag (no lock needed)
+1. **Who shares the resource** — ISR ↔ task, or task ↔ task? An ISR cannot block or wait, so a blocking lock is simply not available at the ISR boundary regardless of how critical the data is.
+2. **Data width** — 1 byte or multi-word? On the Cortex-M0+, a single-byte store (`STRB`) is one instruction and hardware-atomic, requiring no further protection. A multi-word read cannot be done atomically in one instruction and needs an explicit snapshot.
+
+#### 1. ISR → `fsm_task`: atomic flag (no lock needed)
 
 ISRs cannot call locks — if a lock is held by another task, the ISR would spin forever waiting, deadlocking the system. Instead, each ISR writes a single `uint8_t` flag and immediately exits. A single-byte store is one CPU instruction and is hardware-atomic on the ARM Cortex-M0+, so no lock is needed.
 
 ```c
+void PORTA_IRQHandler(void) {
+    if (PORTA->ISFR & (1U << 13)) {
+        rfid_detected_flag = 1;        // single STRB — hardware atomic
+        PORTA->ISFR = (1U << 13);
+    }
+}
+
 void PORTC_PORTD_IRQHandler(void) {
     if (PORTC->ISFR & (1U << REED_PIN)) {
         door_event_flag = 1;           // single STRB — hardware atomic
@@ -252,16 +262,16 @@ void PORTC_PORTD_IRQHandler(void) {
 }
 ```
 
-The Logic Task reads and clears each flag on its next 10 ms tick.
+`fsm_task` reads and clears each flag on its next 10 ms tick.
 
-#### 2. Logic Task → Output Task: blocking lock + condition variable
+#### 2. `fsm_task` → `io_task`: blocking lock + condition variable
 
 `system_state` is a multi-byte value shared between the two tasks. We use a **blocking lock** to protect it — unlike a spinlock, a task that cannot acquire a blocking lock sleeps and yields the CPU rather than spinning, which is required on a single-CPU preemptive system where spinning would deadlock.
 
-Without a condition variable, the Output Task would have to repeatedly wake up, grab the lock, check whether state changed, and go back to sleep — wasting CPU when nothing has happened. With `cv_wait`, it sleeps until signaled. Two races are explicitly prevented:
+Without a condition variable, `io_task` would have to repeatedly wake up, grab the lock, check whether state changed, and go back to sleep — wasting CPU when nothing has happened. With `cv_wait`, it sleeps until signaled. Two races are explicitly prevented:
 
 ```c
-// Logic Task — signal under lock prevents lost wakeup
+// fsm_task — signal under lock prevents lost wakeup
 static void fsm_set_state(state_t new_state) {
     l_lock(&state_lock);
     system_state       = new_state;
@@ -270,7 +280,7 @@ static void fsm_set_state(state_t new_state) {
     l_unlock(&state_lock);
 }
 
-// Output Task — while loop prevents spurious wakeup
+// io_task — while loop prevents spurious wakeup
 void io_task(void) {
     while (1) {
         l_lock(&state_lock);
