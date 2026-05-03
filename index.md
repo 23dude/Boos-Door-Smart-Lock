@@ -233,7 +233,7 @@ This was a direct response to a security flaw found in an earlier single-`ALARM`
 
 ### Concurrency Architecture
 
-Two tasks run concurrently and share `system_state`. The concurrency design uses three mechanisms. The choice of mechanism is determined by two factors — not by the severity of the race:
+Two tasks run concurrently and share `system_state`. The concurrency design uses three mechanisms. The choice of mechanism is determined by two factors:
 
 1. **Who shares the resource** — ISR ↔ task, or task ↔ task? An ISR cannot block or wait, so a blocking lock is simply not available at the ISR boundary regardless of how critical the data is.
 2. **Data width** — 1 byte or multi-word? On the Cortex-M0+, a single-byte store (`STRB`) is one instruction and hardware-atomic, requiring no further protection. A multi-word read cannot be done atomically in one instruction and needs an explicit snapshot.
@@ -299,7 +299,7 @@ void io_task(void) {
 
 The lock is held only for the snapshot copy — under 1 µs — while servo, LCD, WS2812, and buzzer all run outside the lock.
 
-#### 3. Multi-word shared timer: interrupt-disable snapshot
+#### 3. PIT ISR → both tasks, multi-word: interrupt-disable snapshot
 
 `current_time` has two 32-bit fields (`sec` and `msec`). Reading both takes two CPU instructions, and a hardware timer interrupt can fire between them at a second rollover, producing a timestamp one second in the past. This caused a real bug: the unlock beep intermittently did not play because the delay function thought 1000 ms had already elapsed on its first iteration.
 
@@ -314,9 +314,12 @@ static inline realtime_t current_time_snapshot(void) {
 }
 ```
 
-The IRQ-disable window is fewer than 4 CPU cycles — the hardware timer tick cannot be missed.
-
 ### Scheduling Strategy
+
+| Task | Queue | Why |
+|------|-------|-----|
+| **`fsm_task`** | RT (EDF) | Must enforce the 10 s unlock timeout and 50 ms debounce — hard deadlines |
+| **`io_task`** | Non-RT (general) | LCD writes and servo motion are slow background output; no hard deadline |
 
 `fsm_task` is the only **real-time task**, registered with EDF at a 10 ms period. It self-renews at the end of each tick using logical time accumulation rather than reading the current clock:
 
@@ -352,7 +355,7 @@ while (is_empty(&rt_ready_queue) && is_empty(&process_queue)) {
 }
 ```
 
-As soon as `fsm_task`'s arrival time is reached, it is enqueued and scheduled with sub-microsecond latency — compared to waiting up to a full 10 ms PIT tick in the old design where `io_task` was always in the ready queue.
+As soon as `fsm_task`'s arrival time is reached, it is enqueued and scheduled with sub-microsecond latency. Without a condition variable, `io_task` would stay in the ready queue and be round-robined continuously, forcing the scheduler to wait up to a full 10 ms PIT tick before promoting `fsm_task`.
 
 ## Testing
 
