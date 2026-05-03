@@ -32,12 +32,19 @@ body, .wrapper, .container, .page-wrapper {
   box-shadow: 2px 0 8px rgba(0,0,0,0.05);
 }
 
-/* Main content – takes all remaining width to the right edge */
+/* Make main content fill the entire right column */
 .main-content {
+  width: 100% !important;
+  max-width: 100% !important;
   margin: 0 !important;
-  padding: 2rem !important;
-  background: white;
-  width: 100%;
+  padding: 2rem;          /* keep your desired padding */
+  box-sizing: border-box; /* so padding is inside the width */
+}
+
+/* Also remove any constraints on its children */
+.main-content > * {
+  max-width: 100% !important;
+  width: auto !important;
 }
 
 /* Optional: keep your internal styling for text */
