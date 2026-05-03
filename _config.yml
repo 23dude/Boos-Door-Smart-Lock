@@ -1,131 +1,25 @@
-# Welcome to Jekyll!
-#
-# This config file is meant for settings that affect your whole blog, values
-# which you are expected to set up once and rarely edit after that.
-# For technical reasons, this file is *NOT* reloaded automatically when you use
-# 'bundle exec jekyll serve'. If you change this file, please restart the server process.
+remote_theme: "mmistakes/minimal-mistakes"
+minimal_mistakes_skin: "default"   # try "air", "aqua", "contrast", "dark", etc.
 
-# Theme settings
-remote_theme: "mmistakes/minimal-mistakes" # Use the Minimal Mistakes remote theme
-minimal_mistakes_skin: "default"           # Choose a skin (e.g., "air", "aqua", "contrast", "dark", "dirt", "neon", "mint", "plum", "sunrise" are also available)
+title: "Your Site Title"
+description: "Your site description"
+url: "https://yourusername.github.io"   # replace with your actual URL
+baseurl: ""                             # leave empty for user/organisation pages
+repository: "yourusername/yourusername.github.io"   # replace
 
-# Site Settings
-locale                   : "en-US"
-title                    : "Your Site Title"
-title_separator          : "-"
-name                     : "Your Name"
-description              : "An awesome description for your new site."
-url                      : "https://username.github.io" # Your GitHub Pages URL
-baseurl                  : ""  # Keep this empty unless your site is in a subfolder
-repository               : "username/username.github.io"  # Your repo name
-logo                     : "" # Path to a logo image (e.g., "/assets/images/logo.png")
-teaser                   : ""
-breadcrumbs              : true  # Show breadcrumbs for better navigation
-
-# Reading Files
-include:
-  - .htaccess
-  - _pages
-exclude:
-  - "*.sublime-project"
-  - "*.sublime-workspace"
-  - vendor
-  - .asset-cache
-  - .bundle
-  - .jekyll-assets-cache
-  - .sass-cache
-  - .github
-  - Capfile
-  - CHANGELOG
-  - config
-  - Gemfile
-  - Gemfile.lock
-  - Gruntfile.js
-  - gulpfile.js
-  - LICENSE
-  - log
-  - node_modules
-  - package.json
-  - Rakefile
-  - README
-  - tmp
-  - /docs # ignore Minimal Mistakes /docs
-  - /test
-keep_files:
-  - .git
-  - .svn
-encoding: "utf-8"
-markdown_ext: "markdown,mkdown,mkdn,mkd,md"
-
-# Conversion
-markdown: kramdown
-highlighter: rouge
-lsi: false
-excerpt_separator: "\n\n"
-incremental: false
-
-# Markdown Processing
-kramdown:
-  input: GFM
-  hard_wrap: false
-  auto_ids: true
-  footnote_nr: 1
-  entity_output: as_char
-  toc_levels: 1..6
-  smart_quotes: lsquo,rsquo,ldquo,rdquo
-  enable_coderay: false
-
-# Sass/SCSS
-sass:
-  sass_dir: _sass
-  style: compressed
-
-# Outputting
-permalink: /:categories/:title/
-paginate: 5 # amount of posts to show
-paginate_path: /page:num/
-timezone: # https://en.wikipedia.org/wiki/List_of_tz_database_time_zones
-
-# Plugins
 plugins:
-  - jekyll-paginate
-  - jekyll-sitemap
-  - jekyll-gist
   - jekyll-feed
+  - jekyll-sitemap
   - jekyll-include-cache
 
-# mimic GitHub Pages with --safe
-whitelist:
-  - jekyll-paginate
-  - jekyll-sitemap
-  - jekyll-gist
-  - jekyll-feed
-  - jekyll-include-cache
-
-# Defaults
 defaults:
-  # _posts
   - scope:
       path: ""
-      type: posts
     values:
       layout: single
-      author_profile: true
-      read_time: true
-      comments: true
-      share: true
-      related: true
-      classes: wide   # Makes all posts use the full-width layout
-  # _pages
-  - scope:
-      path: "_pages"
-      type: pages
-    values:
-      layout: single
-      author_profile: true
-      classes: wide   # Makes all pages use the full-width layout
-
-# Liquid Processing
-liquid:
-  error_mode: strict
-  strict_filters: true
+      classes: wide
+      sidebar:
+        - title: "Miscellaneous"
+          text: |
+            - Any content you want
+            - Links, notes, metadata

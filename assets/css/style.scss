@@ -1,78 +1,31 @@
 ---
+# Only the main Sass file needs front matter (the dashes are enough)
+search: false
 ---
 
-@import "{{ site.theme }}";
+@charset "utf-8";
 
-/* 1. Kill the theme's container constraints */
-.wrapper {
-  width: 100% !important;
+// Full‑width layout – overrides the theme’s default max‑width
+$max-width: 100% !default;
+
+// Remove any right sidebar space
+$right-sidebar-width-narrow: 0px;
+$right-sidebar-width: 0px;
+$right-sidebar-width-wide: 0px;
+
+// Left sidebar width (change 200px to whatever you like)
+$sidebar-width: 200px !default;
+
+@import "minimal-mistakes/skins/{{ site.minimal_mistakes_skin | default: 'default' }}";
+@import "minimal-mistakes";
+
+// Optional: Force main content to fill the remaining width
+.page__inner-wrap {
   max-width: 100% !important;
-  margin: 0 !important;
-  padding: 0 !important;
-  background: #fafbfc;
 }
 
-/* 2. Also remove any padding on body and main elements */
-body, .main-content, section {
-  padding: 0 !important;
-  margin: 0 !important;
-  max-width: 100% !important;
-}
-
-/* 3. Your grid container (should now span full width) */
-.page-wrapper {
-  display: grid !important;
-  grid-template-columns: 280px 1fr !important;
-  width: 100% !important;
-  gap: 0 !important;
-  background: #fafbfc;
-}
-
-/* 4. Sidebar styling */
-.sidebar {
-  margin: 0 !important;
-  padding: 2rem 1.5rem !important;
-  background: white;
-  height: 100vh;
-  position: sticky;
-  top: 0;
-  overflow-y: auto;
-  box-shadow: 2px 0 8px rgba(0,0,0,0.05);
-}
-
-/* 5. Main content – fill the remaining space */
-.main-content {
-  width: 100% !important;
-  max-width: 100% !important;
-  padding: 2rem !important;
-  margin: 0 !important;
-  background: white;
-  box-sizing: border-box;
-}
-
-/* 6. Remove width constraints from children */
-.main-content * {
-  max-width: 100% !important;
-  width: auto !important;
-}
-
-/* Your existing styles for headings, mermaid, etc. */
-h1, h2, h3 {
-  color: #1a1e24;
-  font-weight: 600;
-}
-h1 { border-bottom: 3px solid #0366d6; display: inline-block; }
-h2 { border-bottom: 1px solid #e1e4e8; }
+// Make sure Mermaid diagrams are responsive
 .mermaid {
-  background: #f6f8fa;
-  padding: 1.5rem;
-  border-radius: 12px;
-  margin: 1.5rem 0;
-  text-align: center;
-}
-footer {
-  grid-column: 1 / -1;
-  text-align: center;
-  padding: 1rem;
-  background: #fafbfc;
+  max-width: 100%;
+  overflow-x: auto;
 }

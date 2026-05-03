@@ -1,3 +1,29 @@
+---
+layout: single
+title: "page for netid-netid"
+classes: wide
+sidebar:
+  - title: "Miscellaneous"
+    text: |
+      - Put anything you like here
+      - Links, notes, author info
+  - title: "Another block"
+    text: "More stuff"
+---
+
+<script type="module">
+  import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.esm.min.mjs';
+  mermaid.initialize({ startOnLoad: false, theme: 'default' });
+  document.querySelectorAll('pre > code.language-mermaid').forEach((el) => {
+    const div = document.createElement('div');
+    div.className = 'mermaid';
+    div.textContent = el.textContent;
+    el.parentElement.replaceWith(div);
+  });
+  await mermaid.run({ querySelector: '.mermaid' });
+</script>
+
+
 <script type="module">
   import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.esm.min.mjs';
   mermaid.initialize({ startOnLoad: false, theme: 'default' });
