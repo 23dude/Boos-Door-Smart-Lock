@@ -1,8 +1,6 @@
 ---
 title: "ECE3140 Smart Lock System"
-sidebar:
-  - title: "Project Info"
-    text: "A Smart Lock System built for ECE3140."
+subtitle: "By Yi-Chia Wu (yw2839) and Jason Xu (jx393)
 ---
 
 <script type="module">
@@ -16,14 +14,6 @@ sidebar:
   });
   await mermaid.run({ querySelector: '.mermaid' });
 </script>
-
-# ECE3140 page for netid-netid!
-
-You can modify this page to create your final project page. Right now, the page is generated from a Markdown file (index.md) in the `page` branch. You can edit it directly from the git web interface or push it to the branch. There are a few [standard themes](https://pages.github.com/themes/) github provides. This one is `minimal`. If you'd like to change it, you can edit the `_config.yml` file.
-
-The Markdown interface is easy, but if you would like to do something different you can add an index.html file to the branch (and any supporitng style sheets etc.) and it will be served as the webpage instead. 
-
-*Your website must have the following headlines (do not change them)*
 
 # Smart Lock System
 
