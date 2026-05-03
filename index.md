@@ -48,6 +48,7 @@ While building the project, we learned that:
 
 - **Hardware is really tricky!** 
 - Keep ISRs short (preferably atomic flag-sets only) — never use locks inside ISRs
+- Separation of Concerns keeps bugs isolated — logic and hardware output in separate tasks
 - Hardware offloading beats software complexity
 - Hardware EMI requires software workarounds
 - Build and test in small steps — it's much easier to debug 
@@ -233,7 +234,14 @@ This was a direct response to a security flaw found in an earlier single-`ALARM`
 
 ### Concurrency Architecture
 
-Two tasks run concurrently and share `system_state`. The concurrency design uses three mechanisms. The choice of mechanism is determined by two factors:
+Two tasks run concurrently with separated responsibilities — a deliberate **Separation of Concerns** design:
+
+- **`fsm_task`** owns all logic: it polls sensor flags, runs the FSM transition table, and writes `system_state`. It never touches hardware directly.
+- **`io_task`** owns all hardware output: it drives LCD, WS2812, servo, and buzzer. It never reads sensors or makes FSM decisions.
+
+This split means each task can be reasoned about and debugged independently.
+
+Shared resources require concurrency protection. Three mechanisms are used, chosen by two factors:
 
 1. **Who shares the resource** — ISR ↔ task, or task ↔ task? An ISR cannot block or wait, so a blocking lock is simply not available at the ISR boundary regardless of how critical the data is.
 2. **Data width** — 1 byte or multi-word? On the Cortex-M0+, a single-byte store (`STRB`) is one instruction and hardware-atomic, requiring no further protection. A multi-word read cannot be done atomically in one instruction and needs an explicit snapshot.
