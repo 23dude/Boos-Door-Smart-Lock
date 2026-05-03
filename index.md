@@ -1,6 +1,6 @@
 ---
 title: "ECE3140 Smart Lock System"
-subtitle: "By Yi-Chia Wu (yw2839) and Jason Xu (jx393)
+description: "By Yi-Chia Wu (yw2839) and Jason Xu (jx393)
 ---
 
 <script type="module">
