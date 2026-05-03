@@ -238,7 +238,7 @@ Two tasks run concurrently and share `system_state`. The concurrency design uses
 1. **Who shares the resource** — ISR ↔ task, or task ↔ task? An ISR cannot block or wait, so a blocking lock is simply not available at the ISR boundary regardless of how critical the data is.
 2. **Data width** — 1 byte or multi-word? On the Cortex-M0+, a single-byte store (`STRB`) is one instruction and hardware-atomic, requiring no further protection. A multi-word read cannot be done atomically in one instruction and needs an explicit snapshot.
 
-#### 1. ISR → `fsm_task`: atomic flag (no lock needed)
+#### 1. ISR → `fsm_task`: atomic flag (no protection needed)
 
 ISRs cannot call locks — if a lock is held by another task, the ISR would spin forever waiting, deadlocking the system. Instead, each ISR writes a single `uint8_t` flag and immediately exits. A single-byte store is one CPU instruction and is hardware-atomic on the ARM Cortex-M0+, so no lock is needed.
 
