@@ -401,7 +401,7 @@ The FSM, concurrency architecture, and hardware integration were written entirel
 We referenced the following official resources:
 
 - **NXP MCUXpresso SDK** — driver examples for peripheral configuration: `slcd` (onboard LCD), `spi_polling_b2b_transfer_master` (MFRC522 RFID), `i2c_read_accel_value_transfer` (MMA8451Q IMU)
-- **ECE 3140 Course Materials** — real-time EDF scheduler (`process.c`), blocking locks (`lock_blocking.c`), and WS2812 bit-bang assembly (`ws2812_3140.s`) adapted from Labs 2–5
+- **ECE 3140 Course Materials** — real-time EDF scheduler (`process.c`), blocking locks (`lock_blocking.c`), and WS2812 bit-bang assembly (`ws2812_lowlevel.s`) adapted from Labs 2–5
 
 ## Work Distribution
 - Describe how you worked together, and who did what. If you encountered difficulties, then how did you deal with them?
