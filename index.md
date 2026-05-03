@@ -1,6 +1,6 @@
 ---
 title: "ECE3140 Smart Lock System"
-description: "By Yi-Chia Wu (yw2839) and Jason Xu (jx393)
+description: "By Yi-Chia Wu (yw2839) and Jason Xu (jx393)"
 ---
 
 <script type="module">
@@ -413,7 +413,7 @@ We referenced the following official resources:
 - **ECE 3140 Course Materials** — real-time EDF scheduler (`process.c`), blocking locks (`lock_blocking.c`), and WS2812 bit-bang assembly (`ws2812_lowlevel.s`) adapted from Labs 2–5
 
 ## Work Distribution
-- Describe how you worked together, and who did what. If you encountered difficulties, then how did you deal with them?
+Yi-Chia Wu (yw2839) took the lead on implementing the finite state machine (FSM) logic, concurrency architecture, and hardware assembly, including sensor integration and debugging. Jason Xu (jx393) focused on website design and polish, video production, and creating diagrams for the documentation. We met in person regularly to test hardware, record the project video, and discuss the overall presentation.
 
 ## AI Usage
-- Indicate if you used GenAI for help with this project (as a TA in compliance with the course restrictions of course), and how. 
+We used AI to assist with generating Mermaid diagrams, polishing the GitHub Pages website layout and styling, and checking the logical correctness of our FSM pseudocode before implementation. All AI-generated suggestions were reviewed, tested, and integrated only after verification by team members.. 
