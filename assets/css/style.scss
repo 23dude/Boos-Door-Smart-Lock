@@ -3,55 +3,62 @@
 
 @import "{{ site.theme }}";
 
-/* Override all theme constraints for full width */
-body, .wrapper, .container, main, .main-content, .page-content {
-  width: 100% !important;
-  max-width: 100% !important;
-  margin: 0 !important;
-  padding: 0 !important;
-  float: none !important;
-  display: block !important;
-}
-
+/* Two-column layout using CSS Grid */
 body {
-  background: #fafbfc;
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  background: #fafbfc;
+  margin: 0;
+  padding: 0;
 }
 
-section {
+/* Main grid container */
+.page-wrapper {
+  display: grid;
+  grid-template-columns: 260px 1fr;  /* Sidebar fixed width, content takes rest */
+  gap: 2rem;
+  max-width: 1400px;
+  margin: 0 auto;
+  padding: 2rem;
+  align-items: start;
+}
+
+/* Left sidebar — for your miscellaneous stuff */
+.sidebar {
+  background: white;
+  padding: 1.5rem;
+  border-radius: 16px;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+  position: sticky;
+  top: 1rem;
+}
+
+/* Right main content */
+.main-content {
   background: white;
   padding: 2rem;
-  margin: 0;
-  width: 100%;
-  box-sizing: border-box;
+  border-radius: 16px;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+  overflow-x: auto;
 }
 
-/* Ensure all text containers stretch */
-p, h1, h2, h3, h4, ul, ol, pre, .mermaid, blockquote {
-  width: 100%;
-  box-sizing: border-box;
-  padding-left: 1rem;
-  padding-right: 1rem;
+/* Style your existing section tag (if you keep it, but we'll use .main-content) */
+section {
+  background: transparent;
+  padding: 0;
+  box-shadow: none;
 }
 
-/* Optional: center headings nicely */
+/* Headings */
 h1, h2, h3 {
   color: #1a1e24;
   font-weight: 600;
 }
+h1 { border-bottom: 3px solid #0366d6; display: inline-block; padding-bottom: 0.25rem; }
+h2 { border-bottom: 1px solid #e1e4e8; padding-bottom: 0.25rem; }
 
-h1 {
-  border-bottom: 3px solid #0366d6;
-  display: inline-block;
-  padding-bottom: 0.25rem;
-  padding-left: 1rem;
-}
-
-h2 {
-  border-bottom: 1px solid #e1e4e8;
-  padding-bottom: 0.25rem;
-  padding-left: 1rem;
-}
+/* Links */
+a { color: #0366d6; text-decoration: none; }
+a:hover { text-decoration: underline; }
 
 /* Mermaid diagrams */
 .mermaid {
@@ -60,23 +67,29 @@ h2 {
   border-radius: 12px;
   margin: 1.5rem 0;
   text-align: center;
-  width: calc(100% - 2rem);
-  margin-left: 1rem;
-  margin-right: 1rem;
 }
 
+/* Code blocks */
 code {
   background: #f1f3f5;
   padding: 0.2rem 0.4rem;
   border-radius: 6px;
-  font-family: monospace;
+  font-family: 'JetBrains Mono', 'SF Mono', monospace;
 }
-
 pre {
   background: #1e1e2f;
   padding: 1rem;
   border-radius: 12px;
   overflow-x: auto;
-  width: calc(100% - 2rem);
-  margin: 1rem;
+}
+
+/* Make it responsive: stack on small screens */
+@media (max-width: 768px) {
+  .page-wrapper {
+    grid-template-columns: 1fr;
+    gap: 1rem;
+  }
+  .sidebar {
+    position: static;
+  }
 }
