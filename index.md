@@ -1,6 +1,6 @@
 ---
-title: "ECE3140 Smart Lock System"
-description: "By Yi-Chia Wu (yw2839) and Jason Xu (jx393)"
+title: "Boo's Door (from Monster's INC)"
+description: "Smart Lock System by Yi-Chia Wu (yw2839) and Jason Xu (jx393)"
 ---
 
 <script type="module">
@@ -416,4 +416,4 @@ We referenced the following official resources:
 Yi-Chia Wu (yw2839) took the lead on implementing the finite state machine (FSM) logic, concurrency architecture, and hardware assembly, including sensor integration and debugging. Jason Xu (jx393) focused on website design and polish, video production, and creating diagrams for the documentation. We met in person regularly to test hardware, record the project video, and discuss the overall presentation.
 
 ## AI Usage
-We used AI to assist with generating Mermaid diagrams, polishing the GitHub Pages website layout and styling, and checking the logical correctness of our FSM pseudocode before implementation. All AI-generated suggestions were reviewed, tested, and integrated only after verification by team members.. 
+We used AI to assist with generating Mermaid diagrams, polishing the GitHub Pages website layout and styling, and checking the logical correctness of our FSM pseudocode before implementation. All AI-generated suggestions were reviewed, tested, and integrated only after verification by team members.
