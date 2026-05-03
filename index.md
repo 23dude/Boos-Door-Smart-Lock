@@ -237,32 +237,112 @@ Two tasks run concurrently and share `system_state`. The concurrency design uses
 
 #### 1. ISR → Logic Task: atomic flag (no lock needed)
 
-ISRs cannot call locks — if a lock is held by another task, the ISR would spin forever waiting, deadlocking the system. Instead, each ISR writes a single `uint8_t` flag (`rfid_detected_flag`, `door_event_flag`, `vibration_flag`). A single-byte store is one CPU instruction and is hardware-atomic on the ARM Cortex-M0+, so no lock is needed. The Logic Task reads and clears each flag on its next 10 ms tick.
+ISRs cannot call locks — if a lock is held by another task, the ISR would spin forever waiting, deadlocking the system. Instead, each ISR writes a single `uint8_t` flag and immediately exits. A single-byte store is one CPU instruction and is hardware-atomic on the ARM Cortex-M0+, so no lock is needed.
+
+```c
+void PORTC_PORTD_IRQHandler(void) {
+    if (PORTC->ISFR & (1U << REED_PIN)) {
+        door_event_flag = 1;           // single STRB — hardware atomic
+        PORTC->ISFR = (1U << REED_PIN);
+    }
+    if (PORTC->ISFR & (1U << IMU_INT_PIN)) {
+        vibration_flag = 1;            // single STRB — hardware atomic
+        PORTC->ISFR = (1U << IMU_INT_PIN);
+    }
+}
+```
+
+The Logic Task reads and clears each flag on its next 10 ms tick.
 
 #### 2. Logic Task → Output Task: blocking lock + condition variable
 
-`system_state` is a multi-byte value shared between the two tasks. We use a **blocking lock** (`state_lock`) to protect it — unlike a spinlock, a task that cannot acquire a blocking lock sleeps and yields the CPU rather than spinning, which is required on a single-CPU preemptive system where spinning would deadlock.
+`system_state` is a multi-byte value shared between the two tasks. We use a **blocking lock** to protect it — unlike a spinlock, a task that cannot acquire a blocking lock sleeps and yields the CPU rather than spinning, which is required on a single-CPU preemptive system where spinning would deadlock.
 
-Without a condition variable, the Output Task would have to repeatedly wake up, grab the lock, check whether the state changed, and go back to sleep — wasting CPU even when nothing has happened. With `cv_wait`, the Output Task atomically releases the lock and sleeps until the Logic Task calls `cv_signal` after updating the state. Two races are explicitly prevented:
+Without a condition variable, the Output Task would have to repeatedly wake up, grab the lock, check whether state changed, and go back to sleep — wasting CPU when nothing has happened. With `cv_wait`, it sleeps until signaled. Two races are explicitly prevented:
 
-- **Lost wakeup**: `cv_signal` is called *inside* the lock, so the flag write and the signal are atomic from the Output Task's perspective.
-- **Spurious wakeup**: `cv_wait` is wrapped in a `while` predicate loop, so the Output Task always re-checks the condition before acting.
+```c
+// Logic Task — signal under lock prevents lost wakeup
+static void fsm_set_state(state_t new_state) {
+    l_lock(&state_lock);
+    system_state       = new_state;
+    state_changed_flag = 1;
+    cv_signal(&io_cv);     // called before unlock — atomic with flag write
+    l_unlock(&state_lock);
+}
 
-All hardware I/O (servo, LCD, WS2812, buzzer) runs **outside** the lock — the lock is held only for the snapshot copy, keeping the critical section under 1 µs.
+// Output Task — while loop prevents spurious wakeup
+void io_task(void) {
+    while (1) {
+        l_lock(&state_lock);
+        while (!state_changed_flag && !feedback_pending)
+            cv_wait(&io_cv, &state_lock);  // atomically releases lock + sleeps
+
+        state_t snapshot = system_state;   // snapshot under lock
+        state_changed_flag = 0;
+        l_unlock(&state_lock);
+
+        // all hardware I/O happens outside the lock
+        servo_set(...); lcd_display_string(...); ...
+    }
+}
+```
+
+The lock is held only for the snapshot copy — under 1 µs — while servo, LCD, WS2812, and buzzer all run outside the lock.
 
 #### 3. Multi-word shared timer: interrupt-disable snapshot
 
-`current_time` stores elapsed time as two separate 32-bit fields (`sec` and `msec`). Reading both fields takes two CPU instructions, and a hardware timer interrupt can fire between them at a second rollover, producing a corrupted timestamp one second in the past. This caused an intermittent bug where the unlock beep would occasionally not play. The fix wraps both reads in a `__disable_irq()` / `__enable_irq()` pair — a window of fewer than 4 CPU cycles.
+`current_time` has two 32-bit fields (`sec` and `msec`). Reading both takes two CPU instructions, and a hardware timer interrupt can fire between them at a second rollover, producing a timestamp one second in the past. This caused a real bug: the unlock beep intermittently did not play because the delay function thought 1000 ms had already elapsed on its first iteration.
 
-#### Unexpected benefit: EDF scheduling precision
+```c
+static inline realtime_t current_time_snapshot(void) {
+    realtime_t t;
+    __disable_irq();
+    t.sec  = current_time.sec;    // LDR #1
+    t.msec = current_time.msec;   // LDR #2  — no interrupt can fire between these
+    __enable_irq();
+    return t;
+}
+```
 
-When the Output Task is sleeping in `cv_wait`, it is completely removed from the ready queue. With no tasks to run, the scheduler enters a tight polling loop that manually checks the hardware timer every few hundred cycles. When the Logic Task's next deadline arrives, it is scheduled with sub-microsecond latency — compared to up to 10 ms of additional delay in the old design where the Output Task was always in the ready queue. This raised EDF timing accuracy from ~1 ms drift per second to zero measurable drift over 20,000 iterations.
+The IRQ-disable window is fewer than 4 CPU cycles — the hardware timer tick cannot be missed.
 
 ### Scheduling Strategy
 
-`fsm_task` is the only **real-time task**, registered with EDF at a 10 ms period. It self-renews by registering its next deadline using logical time accumulation (previous start + 10 ms) rather than reading the current clock — preventing context-switch jitter from accumulating into timing drift.
+`fsm_task` is the only **real-time task**, registered with EDF at a 10 ms period. It self-renews at the end of each tick using logical time accumulation rather than reading the current clock:
 
-`io_task` is **non-real-time**, running on a best-effort basis whenever the Logic Task is idle. It has no hard deadline because its job (driving hardware outputs) is inherently variable in duration and event-driven by nature. When there is nothing to do, it sleeps entirely via `cv_wait`, consuming zero CPU.
+```c
+// end of fsm_task body — self-renew with logical time
+fsm_last_start.msec += FSM_PERIOD_MS;   // accumulate, don't read current_time
+if (fsm_last_start.msec >= 1000) {
+    fsm_last_start.sec++;
+    fsm_last_start.msec -= 1000;
+}
+process_rt_create(fsm_task, STACK_SIZE, &fsm_last_start, &deadline_rel);
+```
+
+Adding 10 ms to the previous logical start prevents context-switch jitter from accumulating into timing drift. Measured over 20,000 iterations: zero deadline misses, zero clock drift.
+
+`io_task` is **non-real-time** and event-driven. When idle it sleeps entirely in `cv_wait`, consuming zero CPU.
+
+**Unexpected benefit: EDF scheduling precision.** When `io_task` is sleeping in `cv_wait`, it is completely removed from the ready queue. With both tasks absent, `process_select` enters a tight hardware-polling loop — interrupts disabled, checking the PIT1 timer flag every few hundred cycles:
+
+```c
+// process.c — scheduler idle path when both queues are empty
+while (is_empty(&rt_ready_queue) && is_empty(&process_queue)) {
+    if (is_empty(&unready_queue)) return NULL;
+
+    if (PIT->CHANNEL[1].TFLG & 1) {
+        PIT1_Service();   // clear flag, increment current_time
+    }
+    // immediately check if any RT task's arrival_time has been reached
+    while (!is_empty(&unready_queue) &&
+           compare_time(unready_queue.head->arrival_time, current_time) <= 0) {
+        enqueue_rt_ready(dequeue(&unready_queue));
+    }
+}
+```
+
+As soon as `fsm_task`'s arrival time is reached, it is enqueued and scheduled with sub-microsecond latency — compared to waiting up to a full 10 ms PIT tick in the old design where `io_task` was always in the ready queue.
 
 ## Testing
 
