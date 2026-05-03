@@ -29,7 +29,7 @@ Our project is a Smart Lock System that unlocks for valid users and detects intr
 - When a user scans a valid student ID, the door unlocks.
 - When someone tries to open the door without scanning a valid ID first, the system detects unusual vibration and triggers an alarm until a valid ID disarms it.
 - The door automatically re-locks after it is closed.
-- If the door remains open too long, the alarm triggers until a valid ID disarms it.
+- If the door remains open too long, the alarm triggers until the door is closed.
 
 ### Key Concepts Applied
 
@@ -177,7 +177,7 @@ flowchart TB
 | **IMU (MMA8451Q)** — I²C | PTE24 / PTE25 | I2C0_SCL / SDA | Onboard; PCB hardwired |
 | **IMU (MMA8451Q)** — interrupt | PTC5 | GPIO edge interrupt | `PORTC_PORTD_IRQHandler`; vibration threshold trigger |
 | **LCD** | — | Onboard SLCD | Status display; PCB hardwired |
-| **MFRC522** — SPI | PTD4 / PTD5 / PTD6 / PTD7 | SPI1 CS / SCK / MOSI / MISO | ⚠ VCC must be 3.3 V — 5 V destroys the module |
+| **MFRC522** — SPI | PTD4 / PTD5 / PTD6 / PTD7 | SPI1 CS / SCK / MOSI / MISO | ⚠ VCC must be 3.3 V |
 | **MFRC522** — IRQ | PTA13 | GPIO edge interrupt | `PORTA_IRQHandler` — dedicated vector, no ISFR check needed |
 | **MFRC522** — RST | Tied to 3.3 V | — | Permanently high; saves a GPIO |
 | **Reed Switch** | PTC9 | GPIO edge interrupt | `PORTC_PORTD_IRQHandler`; shares ISR with IMU INT1 |
@@ -314,11 +314,13 @@ static inline realtime_t current_time_snapshot(void) {
 }
 ```
 
+The IRQ-disable window is only 2 `LDR` instructions — under 4 CPU cycles at 48 MHz, far too short for the 1 ms PIT tick to be missed. This is fundamentally different from disabling interrupts around a long operation, which would cause timer ticks to be dropped.
+
 ### Scheduling Strategy
 
 | Task | Queue | Why |
 |------|-------|-----|
-| **`fsm_task`** | RT (EDF) | Must enforce the 10 s unlock timeout and 50 ms debounce — hard deadlines |
+| **`fsm_task`** | RT (EDF) | Must enforce the 5 s door-open timeout and 50 ms reed debounce — hard deadlines |
 | **`io_task`** | Non-RT, event-driven | LCD writes and servo motion are slow background output; no hard deadline |
 
 `fsm_task` is the only **real-time task**, registered with EDF at a 10 ms period. It self-renews at the end of each tick using logical time accumulation rather than reading the current clock:
