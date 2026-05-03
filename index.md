@@ -1,3 +1,10 @@
+---
+title: "ECE3140 Smart Lock System"
+sidebar:
+  - title: "Project Info"
+    text: "A Smart Lock System built for ECE3140."
+---
+
 <script type="module">
   import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.esm.min.mjs';
   mermaid.initialize({ startOnLoad: false, theme: 'default' });
