@@ -1,16 +1,4 @@
----
-layout: single
-title: "ECE3140 Smart Lock System"
-classes: wide
-sidebar:
-  - title: "Miscellaneous"
-    text: |
-      - Put your left‑side content here
-      - Links, info, etc.
----
-
-
-
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@2/css/pico.min.css" />
 <script type="module">
   import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.esm.min.mjs';
   mermaid.initialize({ startOnLoad: false, theme: 'default' });
