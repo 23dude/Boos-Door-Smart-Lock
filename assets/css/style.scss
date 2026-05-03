@@ -3,38 +3,32 @@
 
 @import "{{ site.theme }}";
 
-/* Completely reset all layout containers */
-html, body, .wrapper, .container, .main, .page-content, [role="main"] {
+/* 1. Kill the theme's container constraints */
+.wrapper {
   width: 100% !important;
   max-width: 100% !important;
   margin: 0 !important;
   padding: 0 !important;
-  float: none !important;
-}
-
-body {
-  display: block !important;
   background: #fafbfc;
 }
 
-/* Make sure any parent of .page-wrapper is also full width */
-body > *:first-child {
-  width: 100% !important;
-  max-width: 100% !important;
+/* 2. Also remove any padding on body and main elements */
+body, .main-content, section {
   padding: 0 !important;
+  margin: 0 !important;
+  max-width: 100% !important;
 }
 
-/* Your grid container */
+/* 3. Your grid container (should now span full width) */
 .page-wrapper {
   display: grid !important;
   grid-template-columns: 280px 1fr !important;
   width: 100% !important;
-  margin: 0 !important;
   gap: 0 !important;
   background: #fafbfc;
 }
 
-/* Sidebar */
+/* 4. Sidebar styling */
 .sidebar {
   margin: 0 !important;
   padding: 2rem 1.5rem !important;
@@ -46,24 +40,23 @@ body > *:first-child {
   box-shadow: 2px 0 8px rgba(0,0,0,0.05);
 }
 
-/* Main content – explicitly fill the second column */
+/* 5. Main content – fill the remaining space */
 .main-content {
-  width: auto !important;
-  max-width: none !important;
-  margin: 0 !important;
+  width: 100% !important;
+  max-width: 100% !important;
   padding: 2rem !important;
+  margin: 0 !important;
   background: white;
   box-sizing: border-box;
-  overflow-x: auto;
 }
 
-/* Remove any internal width limits on children */
+/* 6. Remove width constraints from children */
 .main-content * {
   max-width: 100% !important;
   width: auto !important;
 }
 
-/* Your other styles */
+/* Your existing styles for headings, mermaid, etc. */
 h1, h2, h3 {
   color: #1a1e24;
   font-weight: 600;
