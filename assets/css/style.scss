@@ -3,49 +3,57 @@
 
 @import "{{ site.theme }}";
 
-/* Two-column layout using CSS Grid */
+/* Remove all default margins/paddings that create white space */
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
 body {
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
   background: #fafbfc;
-  margin: 0;
-  padding: 0;
+  width: 100%;
+  min-height: 100vh;
 }
 
-/* Main grid container */
+/* Two-column grid – left sidebar flush left, main content takes the rest */
 .page-wrapper {
   display: grid;
-  grid-template-columns: 260px 1fr;  /* Sidebar fixed width, content takes rest */
-  gap: 2rem;
-  max-width: 1400px;
-  margin: 0 auto;
-  padding: 2rem;
-  align-items: start;
+  grid-template-columns: 280px 1fr;  /* Sidebar fixed width, main fills rest */
+  width: 100%;
+  min-height: 100vh;
+  gap: 0;  /* No gap to keep flush left, but you can add gap if desired */
 }
 
-/* Left sidebar — for your miscellaneous stuff */
+/* Left sidebar – glued to the very left */
 .sidebar {
   background: white;
-  padding: 1.5rem;
-  border-radius: 16px;
-  box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+  padding: 2rem 1.5rem;
+  box-shadow: 2px 0 8px rgba(0,0,0,0.05);
   position: sticky;
-  top: 1rem;
+  top: 0;
+  height: 100vh;
+  overflow-y: auto;
 }
 
-/* Right main content */
+/* Main content – takes all remaining width, right edge to browser edge */
 .main-content {
   background: white;
   padding: 2rem;
-  border-radius: 16px;
-  box-shadow: 0 2px 8px rgba(0,0,0,0.05);
   overflow-x: auto;
 }
 
-/* Style your existing section tag (if you keep it, but we'll use .main-content) */
-section {
-  background: transparent;
-  padding: 0;
-  box-shadow: none;
+/* Optional: add some interior padding while still filling width */
+.main-content p,
+.main-content h1,
+.main-content h2,
+.main-content h3,
+.main-content ul,
+.main-content ol,
+.main-content pre,
+.main-content .mermaid {
+  max-width: 100%;
 }
 
 /* Headings */
@@ -53,8 +61,8 @@ h1, h2, h3 {
   color: #1a1e24;
   font-weight: 600;
 }
-h1 { border-bottom: 3px solid #0366d6; display: inline-block; padding-bottom: 0.25rem; }
-h2 { border-bottom: 1px solid #e1e4e8; padding-bottom: 0.25rem; }
+h1 { border-bottom: 3px solid #0366d6; display: inline-block; padding-bottom: 0.25rem; margin-top: 0; }
+h2 { border-bottom: 1px solid #e1e4e8; padding-bottom: 0.25rem; margin-top: 1.5rem; }
 
 /* Links */
 a { color: #0366d6; text-decoration: none; }
@@ -83,13 +91,15 @@ pre {
   overflow-x: auto;
 }
 
-/* Make it responsive: stack on small screens */
+/* Make it responsive – stack on small screens */
 @media (max-width: 768px) {
   .page-wrapper {
     grid-template-columns: 1fr;
-    gap: 1rem;
   }
   .sidebar {
     position: static;
+    height: auto;
+    box-shadow: none;
+    border-bottom: 1px solid #e1e4e8;
   }
 }
