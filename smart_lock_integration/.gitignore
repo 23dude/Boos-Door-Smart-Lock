@@ -1,0 +1,15 @@
+# MCUXpresso build output (regenerated on each build)
+Debug/
+Release/
+
+# Object/dependency files (also covered by repo-root .gitignore)
+*.o
+*.d
+*.axf
+*.bin
+*.hex
+*.map
+*.ld
+
+# Local IDE state (keep .project/.cproject/.settings for project import)
+.metadata/
