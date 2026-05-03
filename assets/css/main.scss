@@ -1,0 +1,42 @@
+---
+# Only the main Sass file needs front matter (the dashes are enough)
+search: false
+---
+
+@charset "utf-8";
+
+// Width variables (Default is 1280px. Override to make it almost full-width on large screens)
+$max-width: 1600px !default;
+
+// Global variables override
+$right-sidebar-width-narrow: 0px;
+$right-sidebar-width: 0px;
+$right-sidebar-width-wide: 0px;
+$sidebar-width: 200px;
+
+// Import the skin (default skin is loaded here, you can change it in _config.yml)
+@import "minimal-mistakes/skins/{{ site.minimal_mistakes_skin | default: 'default' }}";
+
+// Import the main theme styles
+@import "minimal-mistakes";
+
+// Optional: Manually adjust the main content area if needed
+// This ensures content uses the full width set
+html {
+  font-size: 16px;
+
+  @include breakpoint($medium) {
+    font-size: 18px;
+  }
+
+  @include breakpoint($large) {
+    font-size: 18px;
+  }
+
+  @include breakpoint($x-large) {
+    font-size: 18px;
+  }
+}
+
+// Add any custom visual styles below
+// (e.g., background colors, spacing, mermaid diagram styles)
