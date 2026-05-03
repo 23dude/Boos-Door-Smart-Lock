@@ -382,6 +382,7 @@ We integrated the system incrementally, one peripheral or subsystem at a time, a
 |------|---------------|-------------------------------|
 | **1** | EDF scheduler + 2-task skeleton | `fsm_task` promoted on time each 10 ms tick; no deadline miss |
 | **2a–c** | RFID auth flow wired into FSM | Valid card → `ST_UNLOCKED`; invalid card → DENIED feedback; distinct UIDs confirmed |
+| **2d** | LCD integrated into `io_task` | `init_lcd()` on boot displays "SHUt"; `io_task` maps state → "SHUt" / "OPEn" / "FAIL" in real time |
 | **2e-i** | Servo (PTA5) + buzzer (PTE20) integrated separately | Servo reaches 0°/90° reliably; buzzer EMI corrupts MFRC522 SPI → fixed with deferred re-init after buzz |
 | **2e-ii** | Servo + buzzer + RFID coexisting | Phantom detects and AntiColl timeouts during buzzer ON eliminated |
 | **2e-iii** | WS2812B LED strip (Lab 2 ASM ported to 48 MHz) | 2-LED daisy chain shows correct colors; ALARM 5 Hz flash works |
