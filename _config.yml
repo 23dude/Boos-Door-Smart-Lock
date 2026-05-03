@@ -1,3 +1,5 @@
-remote_theme: pages-themes/minimal
+remote_theme: pages-themes/cayman@v0.2.0
 plugins:
-- jekyll-remote-theme # add this line to you plugin list if you are using a different setup
+  - jekyll-remote-theme
+  - jekyll-feed
+  - jekyll-sitemap
