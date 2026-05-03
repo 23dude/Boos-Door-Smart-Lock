@@ -1,11 +1,10 @@
 remote_theme: "mmistakes/minimal-mistakes"
-minimal_mistakes_skin: "default"   # try "air", "aqua", "contrast", "dark", etc.
+minimal_mistakes_skin: "default"   # Change "default" to "air", "aqua", "contrast", "dark", etc.
 
-title: "Your Site Title"
-description: "Your site description"
-url: "https://yourusername.github.io"   # replace with your actual URL
-baseurl: ""                             # leave empty for user/organisation pages
-repository: "yourusername/yourusername.github.io"   # replace
+title: "ECE3140 Smart Lock System"
+description: "Project page for netid-netid"
+url: "https://yourusername.github.io"   # Replace with your actual GitHub Pages URL
+baseurl: ""                              # Leave empty for user/organization pages
 
 plugins:
   - jekyll-feed
@@ -18,8 +17,3 @@ defaults:
     values:
       layout: single
       classes: wide
-      sidebar:
-        - title: "Miscellaneous"
-          text: |
-            - Any content you want
-            - Links, notes, metadata
