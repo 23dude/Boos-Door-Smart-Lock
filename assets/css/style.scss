@@ -3,24 +3,38 @@
 
 @import "{{ site.theme }}";
 
-/* Override any centering / max-width on containers */
-body, .wrapper, .container, .page-wrapper {
+/* Completely reset all layout containers */
+html, body, .wrapper, .container, .main, .page-content, [role="main"] {
   width: 100% !important;
   max-width: 100% !important;
   margin: 0 !important;
   padding: 0 !important;
+  float: none !important;
+}
+
+body {
+  display: block !important;
   background: #fafbfc;
 }
 
-/* Your grid container – ensure it spans full width */
+/* Make sure any parent of .page-wrapper is also full width */
+body > *:first-child {
+  width: 100% !important;
+  max-width: 100% !important;
+  padding: 0 !important;
+}
+
+/* Your grid container */
 .page-wrapper {
   display: grid !important;
   grid-template-columns: 280px 1fr !important;
   width: 100% !important;
+  margin: 0 !important;
   gap: 0 !important;
+  background: #fafbfc;
 }
 
-/* Sidebar – flush left */
+/* Sidebar */
 .sidebar {
   margin: 0 !important;
   padding: 2rem 1.5rem !important;
@@ -32,37 +46,37 @@ body, .wrapper, .container, .page-wrapper {
   box-shadow: 2px 0 8px rgba(0,0,0,0.05);
 }
 
-/* Make main content fill the entire right column */
+/* Main content – explicitly fill the second column */
 .main-content {
-  width: 100% !important;
-  max-width: 100% !important;
+  width: auto !important;
+  max-width: none !important;
   margin: 0 !important;
-  padding: 2rem;          /* keep your desired padding */
-  box-sizing: border-box; /* so padding is inside the width */
+  padding: 2rem !important;
+  background: white;
+  box-sizing: border-box;
+  overflow-x: auto;
 }
 
-/* Also remove any constraints on its children */
-.main-content > * {
+/* Remove any internal width limits on children */
+.main-content * {
   max-width: 100% !important;
   width: auto !important;
 }
 
-/* Optional: keep your internal styling for text */
+/* Your other styles */
 h1, h2, h3 {
   color: #1a1e24;
   font-weight: 600;
 }
 h1 { border-bottom: 3px solid #0366d6; display: inline-block; }
 h2 { border-bottom: 1px solid #e1e4e8; }
-
 .mermaid {
   background: #f6f8fa;
   padding: 1.5rem;
   border-radius: 12px;
   margin: 1.5rem 0;
+  text-align: center;
 }
-
-/* Footer adjustments if needed */
 footer {
   grid-column: 1 / -1;
   text-align: center;
