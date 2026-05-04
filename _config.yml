@@ -3,3 +3,9 @@ plugins:
   - jekyll-remote-theme
   - jekyll-feed
   - jekyll-sitemap
+
+colors:
+  gradient_left: "#155799"  # Color of the gradient on the left
+  gradient_right: "#159957" # Color of the gradient on the right
+  header: "#fff"            # Color of the header text
+  link: "#1e6bb8"      

@@ -1,5 +1,5 @@
 ---
-title: "Boo's Door (from Monster's INC)"
+title: "Boo's Door (from Monsters INC)"
 description: "Smart Lock System by Yi-Chia Wu (yw2839) and Jason Xu (jx393)"
 ---
 
