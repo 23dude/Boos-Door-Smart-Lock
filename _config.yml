@@ -3,9 +3,3 @@ plugins:
   - jekyll-remote-theme
   - jekyll-feed
   - jekyll-sitemap
-
-colors:
-  gradient_left: "#2E86C1"  # Bluey's body color
-  gradient_right: "#F39C12" # A pop of Bingo's orange
-  header: "#FFFFFF"         # White text stays clean
-  link: "#F1C40F"           # A bright, friendly yellow for links

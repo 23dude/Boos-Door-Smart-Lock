@@ -1,0 +1,11 @@
+---
+---
+
+// Override theme variables before importing
+$header-bg-color-secondary: #2E86C1   !default; // Bluey's body color (gradient left)
+$header-bg-color: #F39C12            !default; // Bingo's orange (gradient right)
+$header-heading-color: #FFFFFF       !default; // White header text
+$body-link-color: #F1C40F            !default; // Bright yellow for links
+
+// Now import the theme
+@import "{{ site.theme }}";
