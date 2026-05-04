@@ -5,7 +5,7 @@ plugins:
   - jekyll-sitemap
 
 colors:
-  gradient_left: "#155799"  # Color of the gradient on the left
-  gradient_right: "#159957" # Color of the gradient on the right
-  header: "#fff"            # Color of the header text
-  link: "#1e6bb8"      
+  gradient_left: "#2E86C1"  # Bluey's body color
+  gradient_right: "#F39C12" # A pop of Bingo's orange
+  header: "#FFFFFF"         # White text stays clean
+  link: "#F1C40F"           # A bright, friendly yellow for links
