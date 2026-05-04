@@ -8,7 +8,7 @@
  *   - SPI1 (MFRC522):        PTD4(CS-GPIO) PTD5(SCK) PTD6(MOSI) PTD7(MISO)
  *   - I2C0 (MMA8451Q):       PTE24(SCL) PTE25(SDA)         [ALT5]
  *   - GPIO IRQ inputs:       PTA13(RFID, falling)
- *                            PTC9 (Reed,  either edge)
+ *                            PTC9 (Reed,  falling edge)
  *                            PTC5 (IMU INT1, falling) — 整合 IMU 時啟用
  *   - PWM:                   PTA5 (Servo  TPM0_CH2)        [ALT3]
  *                            PTE20(Buzzer TPM1_CH0)        [ALT3]   ※ 從 PTA12 搬離 PortA
@@ -91,13 +91,13 @@ void BOARD_InitPins(void)
     PORT_SetPinMux(PORTE, 25U, kPORT_MuxAlt5);   /* PTE25 → I2C0_SDA */
 
     // =================================================================
-    // 8. Reed Switch (PTC9 = GPIO + pull-up + either edge interrupt)
-    //    保留 either edge 為未來「上鎖時被撬開 → ALARM」轉換預留彈性;
-    //    Task 3 會在 50ms debounce 後讀 PDIR 確認電位,過濾假觸發
+    // 8. Reed Switch (PTC9 = GPIO + pull-up + falling edge interrupt)
+    //    Active-LOW: 磁鐵靠近 (門關) → pin 拉低 → falling edge 觸發
+    //    20ms debounce 後讀 PDIR 確認電位,過濾假觸發
     // =================================================================
     PORTC->PCR[9] = PORT_PCR_MUX(1)
                   | PORT_PCR_PE_MASK | PORT_PCR_PS_MASK
-                  | PORT_PCR_IRQC(0xB);    /* 1011 = either edge */
+                  | PORT_PCR_IRQC(0xA);    /* 1010 = falling edge only */
 
     // =================================================================
     // 9. IMU INT1 (PTC5 = GPIO + pull-up + falling edge interrupt)
