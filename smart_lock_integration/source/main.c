@@ -341,12 +341,16 @@ static uint32_t unlock_timeout_ticks = 0;
 static uint32_t cooldown_ticks       = 0;    /* DENIED 1s / post-alarm 1s lockout / INDEFINITE */
 
 /* Reed-switch debounce / polling state (file-scope so detection helpers can share) */
-static uint8_t    door_debouncing      = 0;
-static realtime_t door_debounce_start  = { 0, 0 };
-static uint8_t    reed_low_count       = 0;  /* used by ALARM_TIMEOUT polling fallback */
+static uint8_t    door_debouncing           = 0;
+static realtime_t door_debounce_start       = { 0, 0 };
+static uint8_t    reed_low_count            = 0;  /* used by ALARM_TIMEOUT polling fallback */
+/* [KEY] 門曾開過旗標: 進入 ST_UNLOCKED 後必須先看到 pin=HIGH (門實際打開),
+ * 才允許 EV_DOOR_CLOSED_IRQ 觸發。防止 buzzer EMI 在門從未開過的情況下
+ * 產生假 falling edge -> debounce 讀到 LOW -> 立即誤判 door-close。*/
+static uint8_t    door_opened_since_unlock  = 0;
 
 // Reed switch — PTC9, active-LOW (magnet closes contact, pulls pin low).
-// IRQC=0xB (either edge) configured in pin_mux.c. DEBOUNCE_MS=20.
+// IRQC=0xA (falling edge) configured in pin_mux.c. DEBOUNCE_MS=20.
 // door_event_flag: set by ISR, consumed + cleared by poll_door_irq().
 #define REED_PIN              9
 #define DOOR_CLOSED_LEVEL     0
@@ -377,7 +381,7 @@ static uint32_t vibration_grace_ticks = 0;
 #define MMA_CTRL_REG2            0x2B
 #define MMA_CTRL_REG4            0x2D
 #define MMA_CTRL_REG5            0x2E
-#define MMA_TRANSIENT_THS_VAL    0x04    /* 7-bit, LSB = 0.063 g -> ~0.25 g (raised from 0x02 to avoid desk-tap false triggers) */
+#define MMA_TRANSIENT_THS_VAL    0x02    /* 7-bit, LSB = 0.063 g -> ~0.25 g (raised from 0x02 to avoid desk-tap false triggers) */
 
 // PORTA ISR — MFRC522 IRQ on PTA13 (falling edge, card present).
 // Sets rfid_detected_flag; fsm_task's poll_rfid() consumes it.
@@ -736,12 +740,21 @@ static void fsm_signal_feedback(const char *msg)
 
 /* Reed IRQ + 20 ms debounce -> EV_DOOR_CLOSED_IRQ.
  * Returns the event only if PDIR settles LOW (door closed); HIGH means a
- * spurious open-edge fired the flag.
+ * spurious edge fired the flag.
+ * In ST_UNLOCKED: additionally requires door_opened_since_unlock == 1 (pin
+ * must have gone HIGH at least once since unlock) to reject EMI-induced false
+ * closes when the door was never physically opened.
  * NOTE: this debounce strategy fails in ST_ALARM_TIMEOUT because buzzer EMI
  * generates continuous false edges that constantly reset the timer.
  * poll_door_alarm_timeout() is the fallback for that state. */
 static event_t poll_door_irq(void)
 {
+    /* Track door opening while in UNLOCKED state */
+    if (system_state == ST_UNLOCKED) {
+        uint8_t pin = (PTC->PDIR >> REED_PIN) & 1U;
+        if (pin != DOOR_CLOSED_LEVEL) door_opened_since_unlock = 1;
+    }
+
     if (door_event_flag) {
         door_event_flag = 0;
         door_debouncing = 1;
@@ -757,7 +770,12 @@ static event_t poll_door_irq(void)
 
     uint8_t pin_lvl = (PTC->PDIR >> REED_PIN) & 1U;
     door_debouncing = 0;
-    return (pin_lvl == DOOR_CLOSED_LEVEL) ? EV_DOOR_CLOSED_IRQ : EV_NONE;
+    if (pin_lvl != DOOR_CLOSED_LEVEL) return EV_NONE;
+
+    /* ST_UNLOCKED 額外守衛: 門沒有真正開過 -> 拒絕 (EMI 假觸發) */
+    if (system_state == ST_UNLOCKED && !door_opened_since_unlock) return EV_NONE;
+
+    return EV_DOOR_CLOSED_IRQ;
 }
 
 /* [KEY] Reed polling fallback — only active in ST_ALARM_TIMEOUT.
@@ -888,10 +906,17 @@ static void enter_locked(uint8_t from_alarm)
 
 /* Enter UNLOCKED: sets cooldown=INDEFINITE (suppresses RFID until door
  * closes) and arms the 5 s door-close timer. Called only on EV_RFID_VALID
- * from ST_LOCKED. */
+ * from ST_LOCKED.
+ * Clears door debounce state + ISFR so any pre-existing flag from ST_LOCKED
+ * does not immediately fire in ST_UNLOCKED. Resets door_opened_since_unlock
+ * so EV_DOOR_CLOSED_IRQ is blocked until the door actually opens. */
 static void enter_unlocked(void)
 {
     PRINTF("  [AUTH] PASS  -> ST_UNLOCKED (waiting for door close, timeout 5s)\r\n");
+    door_event_flag = 0;
+    door_debouncing = 0;
+    door_opened_since_unlock = 0;
+    PORTC->ISFR = (1U << REED_PIN);
     cooldown_ticks = COOLDOWN_INDEFINITE;
     unlock_timeout_ticks = UNLOCK_TIMEOUT_TICKS;
     fsm_set_state(ST_UNLOCKED);
