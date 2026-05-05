@@ -1,12 +1,24 @@
 ---
 ---
 
-// Monsters, Inc. 'Boo's Room' Vibe
-$header-bg-color-secondary: #FADADD   !default; // Very Light Pink (Wall base)
-$header-bg-color: #AEC6CF            !default; // Soft Blue (from flowers)
-$header-heading-color: #B76E79        !default; // Rose Gold/Muted Pink (for text)
-$body-link-color: #9370DB             !default; // Soft Purple (for flower accents)
+// Direct CSS override – no variables, just pure styles
+$header-bg-color-secondary: #FADADD   !default; 
+$header-bg-color: #AEC6CF            !default; 
+$header-heading-color: #B76E79        !default; 
+$body-link-color: #9370DB             !default; 
 
-// Import the core theme
+// Force the header gradient
+.main-header {
+  background: linear-gradient(120deg, #FADADD, #AEC6CF) !important;
+}
+
+// Change other text colors
+.page-header h1, .page-header h2 {
+  color: #B76E79 !important;
+}
+
+a {
+  color: #9370DB !important;
+}
+
 @import "{{ site.theme }}";
-EOF
