@@ -29,5 +29,9 @@ a {
 body {
   background-color: #fdfaf6 !important;
 }
+// 5. Darker text everywhere
+body, .main-content p, .main-content li, .main-content {
+  color: #2c3e50 !important;
+}
 
 @import "{{ site.theme }}";
