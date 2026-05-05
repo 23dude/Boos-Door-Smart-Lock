@@ -21,4 +21,13 @@ a {
   color: #9370DB !important;
 }
 
+.main-content {
+  background-color: #fdfaf6 !important;  // A warm, soft off-white
+}
+
+// Optionally, ensure the overall page background matches
+body {
+  background-color: #fdfaf6 !important;
+}
+
 @import "{{ site.theme }}";
