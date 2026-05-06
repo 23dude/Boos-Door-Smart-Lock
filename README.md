@@ -13,7 +13,7 @@ door.
 
 - A user scans an authorized RFID card → the door unlocks.
 - Someone tries to open the door without scanning first → IMU detects unusual
-  vibration and triggers an alarm until a valid ID dismisses it.
+  vibration and triggers an alarm until an authorized ID dismisses it.
 - Door auto-re-locks after closing.
 - Door left open too long → alarm triggers until the door is closed.
 
