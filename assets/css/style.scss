@@ -17,6 +17,88 @@
 
 @import url('https://fonts.googleapis.com/css2?family=Bangers&family=Fredoka:wght@500;600&display=swap');
 
+// ---------------- TOP NAV (sticky, JS-injected) ----------------
+html {
+  scroll-behavior: smooth !important;
+  scroll-padding-top: 64px !important; // leave room for sticky nav when jumping to anchor
+}
+
+.top-nav {
+  position: sticky;
+  top: 0;
+  z-index: 1000;
+  background: linear-gradient(180deg, #0A1628 0%, #142441 100%);
+  border-bottom: 3px solid #FF6B5B;
+  box-shadow: 0 2px 14px rgba(10, 22, 40, 0.45);
+}
+
+.top-nav-inner {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0.55rem 1rem;
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  overflow-x: auto;
+  white-space: nowrap;
+  scrollbar-width: thin;
+  scrollbar-color: #FF6B5B transparent;
+}
+
+.top-nav-inner::-webkit-scrollbar {
+  height: 4px;
+}
+.top-nav-inner::-webkit-scrollbar-thumb {
+  background-color: #FF6B5B;
+  border-radius: 2px;
+}
+
+.top-nav-brand {
+  font-family: 'Bangers', 'Fredoka', system-ui, sans-serif !important;
+  font-size: 1.15rem;
+  letter-spacing: 1.5px;
+  color: #FBF7EF !important;
+  text-shadow: 0 0 12px rgba(255, 107, 91, 0.55);
+  margin-right: 0.6rem;
+  padding: 0.25rem 0.8rem 0.25rem 0;
+  border-right: 2px solid rgba(251, 247, 239, 0.18);
+  border-bottom: none !important;
+  flex-shrink: 0;
+  text-decoration: none !important;
+}
+
+.top-nav-brand:hover {
+  color: #FF6B5B !important;
+  border-bottom: none !important;
+}
+
+.top-nav-item {
+  font-family: 'Fredoka', system-ui, sans-serif !important;
+  font-size: 0.9rem;
+  font-weight: 500;
+  color: rgba(251, 247, 239, 0.7) !important;
+  padding: 0.35rem 0.75rem;
+  border-radius: 6px;
+  text-decoration: none !important;
+  border: none !important;
+  border-bottom: 2px solid transparent !important;
+  flex-shrink: 0;
+  transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.top-nav-item:hover {
+  color: #FBF7EF !important;
+  background-color: rgba(255, 107, 91, 0.15);
+  border-bottom-color: rgba(255, 107, 91, 0.6) !important;
+}
+
+.top-nav-item.active {
+  color: #FFFFFF !important;
+  background-color: rgba(255, 107, 91, 0.25);
+  border-bottom-color: #FF6B5B !important;
+  text-shadow: 0 0 8px rgba(255, 107, 91, 0.55);
+}
+
 // ---------------- HERO ----------------
 .page-header {
   background:
