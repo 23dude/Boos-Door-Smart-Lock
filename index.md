@@ -411,7 +411,7 @@ Every step's source snapshot is preserved in the repo at `smart_lock_integration
 | **6** | Dummy tasks removed; busy-loop delays → wall-clock delays | Timing no longer depends on iteration-count calibration |
 | **7** | `cv_wait` replaces polling in `io_task` | `io_task` consumes 0% CPU while idle; `fsm_task` scheduled with sub-µs latency via TFLG1 polling loop |
 
-## Key Implementation Challenges
+## Key Challenges
 
 ### 1. Replacing Round-Robin with Event-Driven IO
 
