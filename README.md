@@ -152,9 +152,9 @@ via `.cproject`.
 |------|------|
 | `main.c` | ISRs, both task bodies, FSM, hardware init |
 | `lcd.{c,h}` | Onboard SLCD driver (rotated 180°) |
-| `ws2812.{c,h}` + `ws2812_lowlevel.s` | WS2812B GPIO bit-bang (Lab 2) |
-| `process.{c,h}`, `realtime.h` | EDF real-time scheduler (Lab 4) |
-| `lock_blocking.c`, `lock.h` | Blocking lock + condition variable (Lab 5) |
+| `ws2812.{c,h}` + `ws2812_lowlevel.s` | WS2812B GPIO bit-bang |
+| `process.{c,h}`, `realtime.h` | EDF real-time scheduler |
+| `lock_blocking.c`, `lock.h` | Blocking lock + condition variable |
 | `3140_concur.{c,h}`, `3140.s` | Round-robin scheduler primitives |
 
 ## Hardware
