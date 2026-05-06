@@ -170,7 +170,8 @@ html {
     0 2px 0 #1F2D3D,
     0 0 18px rgba(255,107,91,0.55),
     0 0 40px rgba(255,107,91,0.35) !important;
-  margin-bottom: 0.4rem !important;
+  margin-bottom: 0 !important;
+  line-height: 1.05 !important;
 }
 
 .page-header .project-tagline,
@@ -181,6 +182,7 @@ html {
   font-weight: 500 !important;
   color: rgba(251,247,239,0.82) !important;
   letter-spacing: 0.5px !important;
+  margin-top: -0.3rem !important;
   margin-bottom: 1rem !important;
 }
 
