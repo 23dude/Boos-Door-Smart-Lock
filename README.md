@@ -1,11 +1,11 @@
-# Smart Lock System — ECE 3140 Final Project
+# Boo's Door — Smart Lock System (ECE 3140 Final Project)
 
 **Team:** jx393, yw2839
 
-A FRDM-KL46Z smart lock that unlocks for valid RFID cards and detects intruders
-via vibration. Built with the onboard IMU + LCD plus an external RFID reader,
-servo motor, reed switch, WS2812 LEDs, passive buzzer, and a custom 3D-printed
-door.
+A FRDM-KL46Z smart lock themed after Boo's door in *Monsters, Inc.* — unlocks
+for valid RFID cards and detects intruders via vibration. Built with the
+onboard IMU + LCD plus an external RFID reader, servo motor, reed switch,
+WS2812 LEDs, passive buzzer, and a custom 3D-printed door.
 
 - **Website + video** (full design, circuit diagram, demo): [pages.github.coecis.cornell.edu/ece3140-spr2026/jx393-yw2839](https://pages.github.coecis.cornell.edu/ece3140-spr2026/jx393-yw2839/)
 
