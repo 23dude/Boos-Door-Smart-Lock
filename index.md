@@ -403,6 +403,26 @@ Every step's source snapshot is preserved in the repo at `smart_lock_integration
 | **6** | Dummy tasks removed; busy-loop delays → wall-clock delays | Timing no longer depends on iteration-count calibration |
 | **7** | `cv_wait` replaces polling in `io_task` | `io_task` consumes 0% CPU while idle; `fsm_task` scheduled with sub-µs latency via TFLG1 polling loop |
 
+## Key Implementation Challenges
+
+### 1. Replacing Round-Robin with Event-Driven IO
+
+With only two tasks, Round-Robin was wasteful — the IO task would be context-switched in and out even when idle. We switched to a condition-variable model: the FSM task signals the IO task after each state change, the IO task drives the hardware and goes back to sleep. This eliminates unnecessary scheduling overhead entirely.
+
+### 2. Buzzer EMI Locking Up the RFID Reader
+
+Motor + RFID worked. Buzzer + motor worked. All three together: the system froze after the first swipe and never recovered. After ruling out pin conflicts, we identified buzzer EMI as the culprit — it silently corrupts the RFID SPI bus. Fix: after every buzz, a flag is set and the RFID module performs a full soft reset on the next FSM tick, once the EMI has dissipated.
+
+### 3. Hardware Offloading Replaced a Complex FFT Pipeline
+
+We originally planned a multi-stage software pipeline — ISR → relay buffer → temporary buffer → FFT compute task — to detect abnormal vibration. During implementation we found the onboard IMU has built-in Transient Detection: it monitors acceleration internally and fires an interrupt when a threshold is exceeded. This eliminated the entire pipeline: 0% CPU overhead, 0 KB RAM, one flag. The lesson: always check what the hardware can already do before building a software solution.
+
+### 4. Phantom Re-Lock After Unlock
+
+After unlocking, the unlock beep's EMI spikes the reed switch pin for a few microseconds, triggering a fake "door closed" event and immediately re-locking the system. Standard debounce cannot help — both real and fake close events look identical 20 ms later.
+
+Fix: a guard flag encoding a simple physical invariant — a door cannot close without first having opened. We reject any close event unless the pin has been observed HIGH at least once since unlock. EMI spikes last only microseconds and are essentially never caught by the 10 ms sampling tick; a real door opening lasts hundreds of milliseconds and is sampled dozens of times. The guard flag exploits this timing difference to cleanly separate the two cases.
+
 ## Resources
 
 The FSM, concurrency architecture, and hardware integration were written entirely from scratch with no external codebase.
