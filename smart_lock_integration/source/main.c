@@ -3,8 +3,8 @@
  * Two EDF-scheduled tasks share a single data pipeline:
  *   fsm_task  (EDF RT, 10 ms period) — detects events, drives the FSM,
  *              reads RFID cards via SPI.
- *   io_task   (round-robin, non-RT)  — drives all hardware outputs
- *              (servo, buzzer, WS2812, LCD) in response to state changes.
+ *   io_task   (event-driven, non-RT) — blocks on io_cv until fsm_task signals;
+ *              drives all hardware outputs (servo, buzzer, WS2812, LCD).
  *
  * Four FSM states:
  *   ST_LOCKED           — nominal locked state; RFID + vibration active
@@ -14,7 +14,7 @@
  *
  * Key design constraints preserved throughout all steps:
  *   - Buzzer EMI corrupts MFRC522 SPI -> deferred re-init via mfrc522_needs_reinit
- *   - Buzzer EMI floods reed-switch IRQ in ALARM states -> polling fallback
+ *   - Buzzer EMI floods reed-switch IRQ in ALARM_TIMEOUT -> polling fallback
  *   - ALARM buzzer is 5 Hz beep (100 ms ON / 100 ms OFF), not continuous,
  *     so RFID SPI has a clean window to operate during the OFF phase
  *   - All timing uses wall-clock (current_time), not busy-loop iter counts
@@ -84,7 +84,7 @@ static inline void ws2812_atomic_set(grb32_t color)
 //   TPM clock: OSCERCLK / PS=4 = 8 MHz / 4 = 2 MHz
 //   MOD = 39999 -> 50 Hz period (2 MHz / 50 Hz = 40000 ticks)
 //   LOCKED   position: CnV = 2000 (1.0 ms pulse =  0°)
-//   UNLOCKED position: CnV = 3000 (1.5 ms pulse = 90°)
+//   UNLOCKED position: CnV = 4000 (2.0 ms pulse = 90°)
 //
 // TPM0 (servo) and TPM1 (buzzer) both source OSCERCLK (TPMSRC=2).
 // Setting TPMSRC in either Init is idempotent; init order does not matter.
@@ -165,7 +165,7 @@ static inline realtime_t current_time_snapshot(void)
     return t;
 }
 
-/* Wall-clock delay — independent of round-robin CPU share or task count.
+/* Wall-clock delay — independent of scheduler behavior or task count.
  * Polls current_time (updated every 1 ms by PIT1 hardware timer). PIT0/PIT1
  * share IRQ 22; even while io_task busy-loops here, the PIT1 ISR fires every
  * 1 ms and increments current_time before returning.
@@ -244,8 +244,9 @@ typedef enum {
 // FSM events — one per detectable condition. Detection helpers (poll_xxx /
 // tick_xxx) return at most one event per fsm_task tick; the first non-NONE
 // wins (priority: reed > timeout > vibration > cooldown > RFID).
-// IRQ vs POLL door variants are kept separate because POLL fires while
-// the buzzer is active (EMI present) -> requires deferred re-init.
+// IRQ vs POLL door variants are kept separate because IRQ debounce is
+// unreliable while the buzzer is active (EMI floods false edges); POLL
+// is the fallback used in ST_ALARM_TIMEOUT.
 // =====================================================================
 typedef enum {
     EV_NONE = 0,
@@ -381,7 +382,7 @@ static uint32_t vibration_grace_ticks = 0;
 #define MMA_CTRL_REG2            0x2B
 #define MMA_CTRL_REG4            0x2D
 #define MMA_CTRL_REG5            0x2E
-#define MMA_TRANSIENT_THS_VAL    0x02    /* 7-bit, LSB = 0.063 g -> ~0.25 g (raised from 0x02 to avoid desk-tap false triggers) */
+#define MMA_TRANSIENT_THS_VAL    0x02    /* 7-bit, LSB = 0.063 g -> ~0.13 g threshold */
 
 // PORTA ISR — MFRC522 IRQ on PTA13 (falling edge, card present).
 // Sets rfid_detected_flag; fsm_task's poll_rfid() consumes it.
@@ -565,7 +566,7 @@ static int MMA_Init_Transient(void)
     /* Transient detection config (ELE=0 = no latch):
      *   CFG=0x0E: XTEFE+YTEFE+ZTEFE enabled. ELE=0 makes each event
      *     auto re-arm without reading TRANSIENT_SRC (keeps fsm SPI-only).
-     *   THS=0x04: ~0.25 g threshold (LSB = 0.063 g).
+     *   THS=0x02: ~0.13 g threshold (LSB = 0.063 g).
      *   COUNT=0x05: 5 samples * 10 ms = 50 ms on-chip debounce.
      */
     mma_write_reg(MMA_TRANSIENT_CFG,   0x0E);
@@ -577,7 +578,7 @@ static int MMA_Init_Transient(void)
     /* INT_CFG_TRANS=1: route interrupt to INT1 pin (not INT2) */
     mma_write_reg(MMA_CTRL_REG5, 0x20);
 
-    /* active mode + 100 Hz ODR (DR[2:0]=011, ACTIVE=1 -> 0x19) */
+    /* active mode + 100 Hz ODR (DR[5:3]=011, ACTIVE=1 -> 0x19) */
     mma_write_reg(MMA_CTRL_REG1, 0x19);
 
     /* Settle ~50 ms: the first sample after standby->active is measured
@@ -924,7 +925,8 @@ static void enter_unlocked(void)
 
 /* Enter ALARM_TIMEOUT: cooldown remains INDEFINITE (inherited from UNLOCKED),
  * so RFID stays suppressed. Buzzer has not sounded yet, so no EMI mitigation
- * is needed on entry. io_task idle loop then starts the 5 Hz beep pattern. */
+ * is needed on entry. io_task wakes on the state change and enters the 5 Hz
+ * beep loop. */
 static void enter_alarm_timeout(void)
 {
     PRINTF("[ALARM] door open >5s -> ST_ALARM_TIMEOUT\r\n");
@@ -1069,7 +1071,8 @@ void fsm_task(void)
     }
 }
 
-// Task 2: io_task — round-robin (non-RT), runs whenever fsm_task is idle.
+// Task 2: io_task — event-driven (non-RT), blocks on io_cv until fsm_task
+//   signals a state change or feedback.
 // Reader pattern: lock -> cv_wait until a flag is set -> snapshot under
 //   lock -> unlock -> drive hardware OUTSIDE the lock.
 // ALARM states run a software 5 Hz blink loop (100 ms ON / 100 ms OFF)
@@ -1319,7 +1322,7 @@ int main(void)
 
     System_Init_All();
 
-    PRINTF("\r\nCreating 2 tasks (fsm_task = EDF RT, io_task = round-robin)...\r\n");
+    PRINTF("\r\nCreating 2 tasks (fsm_task = EDF RT, io_task = event-driven)...\r\n");
     if (process_create(io_task, STACK_SIZE) < 0) { PRINTF("[ERR] io_task\r\n"); while (1) { } }
 
     // fsm_task: EDF real-time. main() registers the first arrival at +50 ms
