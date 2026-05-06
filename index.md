@@ -74,7 +74,7 @@ description: "Smart Lock System by Yi-Chia Wu (yw2839) and Jason Xu (jx393)"
 
 ## Introduction
 
-Our project is a Smart Lock System that unlocks for valid users and detects intruders who try to break in. Inspired by Boo's door in Monsters, Inc. — but from her parents' perspective — no monster shall ever walk through that door without my permission. Built on the FRDM-KL46Z with an onboard IMU (for vibration detection) and LCD, plus an external RFID reader, servo motor, reed switch, WS2812 LEDs, and passive buzzer with a custom 3D-printed door.
+Our project is a Smart Lock System that unlocks for valid users and detects intruders who try to break in. Inspired by Boo's door in Monsters, Inc. — but from her parents' perspective — no monster shall ever walk through that door without our permission. Built on the FRDM-KL46Z with an onboard IMU (for vibration detection) and LCD, plus an external RFID reader, servo motor, reed switch, WS2812 LEDs, and passive buzzer with a custom 3D-printed door.
 
 **How it works:**
 
