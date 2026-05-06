@@ -23,7 +23,7 @@ Our project is a Smart Lock System that unlocks for valid users and detects intr
 
 **How it works:**
 
-- When a user scans a valid student ID, the door unlocks.
+- When a user scans a valid RFID card, the door unlocks.
 - When someone tries to open the door without scanning a valid ID first, the system detects unusual vibration and triggers an alarm until a valid ID disarms it.
 - The door automatically re-locks after it is closed.
 - If the door remains open too long, the alarm triggers until the door is closed.
