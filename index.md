@@ -325,7 +325,7 @@ The IRQ-disable window is only 2 `LDR` instructions — under 4 CPU cycles at 48
 
 | Task | Queue | Why |
 |------|-------|-----|
-| **`fsm_task`** | RT (EDF) | Must enforce the 5 s door-open timeout and 50 ms reed debounce — hard deadlines |
+| **`fsm_task`** | RT (EDF) | Must enforce the 5 s door-open timeout and 20 ms reed debounce — hard deadlines |
 | **`io_task`** | Non-RT, event-driven | LCD writes and servo motion are slow background output; no hard deadline |
 
 `fsm_task` is the only **real-time task**, registered with EDF at a 10 ms period. It self-renews at the end of each tick using logical time accumulation rather than reading the current clock:
@@ -396,7 +396,7 @@ Every step's source snapshot is preserved in the repo at `smart_lock_integration
 | **2e-ii** | Servo + buzzer + RFID coexisting | Phantom detects and AntiColl timeouts during buzzer ON eliminated |
 | **2e-iii** | WS2812B LED strip (Lab 2 ASM ported to 48 MHz) | 2-LED daisy chain shows correct colors; ALARM 5 Hz flash works |
 | **3a** | `fsm_task` work-time profiled → EDF period set to 10 ms | Bimodal work-time distribution measured; PIT LDVAL 1.6× offset corrected |
-| **3b** | Reed switch (PTC9) door-close detection | `ST_UNLOCKED` → `ST_LOCKED` on door close; 50 ms debounce eliminates spurious edges |
+| **3b** | Reed switch (PTC9) door-close detection | `ST_UNLOCKED` → `ST_LOCKED` on door close; 20 ms debounce eliminates spurious edges |
 | **3c** | `ST_ALARM_TIMEOUT` (door open > 5 s) | Alarm triggers reliably; buzzer EMI floods reed IRQ → polling fallback confirms door closed |
 | **4** | `ST_ALARM_VIBRATION` (MMA8451Q hardware transient) | 5 Hz beep creates SPI window for card dismissal; grace period + lockout prevents false re-triggers |
 | **5** | FSM refactored to detection / handler / entry-action layers | Behavior 100% equivalent; transition logic centralized in one table |
