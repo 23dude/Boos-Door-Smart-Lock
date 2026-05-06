@@ -42,38 +42,36 @@
   z-index: 0;
 }
 
-// The door itself — pure CSS, no images
+// The actual Boo's door — transparent PNG, anchored to bottom centre
 .page-header::after {
   content: "";
   position: absolute;
   left: 50%;
   bottom: 0;
   transform: translateX(-50%);
-  width: 110px;
-  height: 170px;
-  background: linear-gradient(180deg, #F4B8C9 0%, #E89BAF 100%);
-  border-radius: 55px 55px 6px 6px;
-  border: 3px solid #1F2D3D;
-  box-shadow:
-    inset 0 -10px 20px rgba(31,45,61,0.25),
-    0 0 40px 10px rgba(255,107,91,0.35),
-    0 0 80px 20px rgba(255,107,91,0.18);
+  width: 200px;
+  height: 280px;
+  background-image: url('../boos-door.png');
+  background-size: contain;
+  background-position: bottom center;
+  background-repeat: no-repeat;
+  filter:
+    drop-shadow(0 0 18px rgba(255,107,91,0.55))
+    drop-shadow(0 0 40px rgba(255,107,91,0.30));
   animation: doorGlow 3.2s ease-in-out infinite;
   z-index: 1;
 }
 
 @keyframes doorGlow {
   0%, 100% {
-    box-shadow:
-      inset 0 -10px 20px rgba(31,45,61,0.25),
-      0 0 40px 10px rgba(255,107,91,0.35),
-      0 0 80px 20px rgba(255,107,91,0.18);
+    filter:
+      drop-shadow(0 0 18px rgba(255,107,91,0.55))
+      drop-shadow(0 0 40px rgba(255,107,91,0.30));
   }
   50% {
-    box-shadow:
-      inset 0 -10px 20px rgba(31,45,61,0.25),
-      0 0 60px 18px rgba(255,107,91,0.55),
-      0 0 120px 30px rgba(255,107,91,0.30);
+    filter:
+      drop-shadow(0 0 30px rgba(255,107,91,0.85))
+      drop-shadow(0 0 70px rgba(255,107,91,0.50));
   }
 }
 
