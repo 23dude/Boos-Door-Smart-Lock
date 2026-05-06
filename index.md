@@ -46,19 +46,25 @@ description: "Smart Lock System by Yi-Chia Wu (yw2839) and Jason Xu (jx393)"
 
     document.body.insertBefore(nav, document.body.firstChild);
 
-    // Scrollspy — highlight current section
+    function setActive(id) {
+      items.forEach((l) => l.classList.toggle('active', l.getAttribute('href') === `#${id}`));
+    }
+
+    // Click feedback — set active immediately without waiting for scrollspy
+    inner.addEventListener('click', (e) => {
+      const link = e.target.closest('.top-nav-item');
+      if (link) setActive(link.getAttribute('href').slice(1));
+    });
+
+    // Scrollspy — passive only, never triggers scroll itself
     const observer = new IntersectionObserver((entries) => {
-      entries.forEach((entry) => {
-        if (entry.isIntersecting) {
-          items.forEach((l) => l.classList.remove('active'));
-          const link = inner.querySelector(`a[href="#${entry.target.id}"]`);
-          if (link) {
-            link.classList.add('active');
-            link.scrollIntoView({ behavior: 'smooth', inline: 'nearest', block: 'nearest' });
-          }
-        }
-      });
-    }, { rootMargin: '-15% 0px -70% 0px', threshold: 0 });
+      const visible = entries.filter((e) => e.isIntersecting);
+      if (visible.length === 0) return;
+      const topMost = visible.reduce((a, b) =>
+        a.boundingClientRect.top < b.boundingClientRect.top ? a : b
+      );
+      setActive(topMost.target.id);
+    }, { rootMargin: '-10% 0px -75% 0px', threshold: 0 });
 
     headings.forEach((h) => observer.observe(h));
   }
