@@ -1,255 +1,37 @@
 ---
 ---
 
-// ============================================================
-// Monsters Inc theme — Boo's Door
-// Palette:
-//   Sulley blue   #4FC3E0   primary headers / links
-//   Mike green    #8FD14F   accents / table headers alt
-//   Boo door red  #E94B3C   inline code / strong / warning
-//   Warning yellow #FFD23F  highlight bars
-//   Cream bg      #FFF7E6   page background (warm, paper-like)
-//   Ink           #1F3A4D   body text (deep teal-ink)
-// ============================================================
+// Direct CSS override – no variables, just pure styles
+$header-bg-color-secondary: #FADADD   !default; 
+$header-bg-color: #AEC6CF            !default; 
+$header-heading-color: #B76E79        !default; 
+$body-link-color: #9370DB             !default; 
 
-@import url('https://fonts.googleapis.com/css2?family=Bangers&family=Fredoka:wght@500;700&family=Inter:wght@400;600&display=swap');
-
-// ---- Page header (top banner) ----
-.main-header,
-.page-header {
-  background: linear-gradient(135deg, #4FC3E0 0%, #8FD14F 60%, #FFD23F 100%) !important;
-  border-bottom: 6px solid #E94B3C !important;
-  box-shadow: 0 4px 0 #1F3A4D inset, 0 -8px 0 #FFF inset !important;
+// Force the header gradient
+.main-header {
+  background: linear-gradient(120deg, #FADADD, #AEC6CF) !important;
 }
 
-.page-header h1,
-.project-name {
-  color: #FFF !important;
-  font-family: 'Bangers', 'Fredoka', system-ui, sans-serif !important;
-  letter-spacing: 2px !important;
-  text-shadow:
-    3px 3px 0 #1F3A4D,
-    -1px -1px 0 #1F3A4D,
-     1px -1px 0 #1F3A4D,
-    -1px  1px 0 #1F3A4D !important;
-  font-size: 3rem !important;
+// Change other text colors
+.page-header h1, .page-header h2 {
+  color: #B76E79 !important;
 }
 
-.page-header h2,
-.project-tagline {
-  color: #FFF7E6 !important;
-  font-family: 'Fredoka', system-ui, sans-serif !important;
-  font-weight: 500 !important;
-  text-shadow: 2px 2px 0 #1F3A4D !important;
-}
-
-// ---- Body / content ----
-body {
-  background-color: #FFF7E6 !important;
-  background-image:
-    radial-gradient(circle at 20px 20px, rgba(79,195,224,0.08) 2px, transparent 2px),
-    radial-gradient(circle at 60px 60px, rgba(143,209,79,0.08) 2px, transparent 2px) !important;
-  background-size: 80px 80px !important;
-  font-family: 'Inter', system-ui, sans-serif !important;
+a {
+  color: #9370DB !important;
 }
 
 .main-content {
-  background-color: rgba(255, 247, 230, 0.95) !important;
-  color: #1F3A4D !important;
-  border-radius: 16px !important;
-  padding: 2.5rem !important;
-  box-shadow: 0 8px 0 rgba(31, 58, 77, 0.15) !important;
-  margin-top: 1rem !important;
+  background-color: #fdfaf6 !important;  // A warm, soft off-white
 }
 
-.main-content p,
-.main-content li {
-  color: #1F3A4D !important;
-  line-height: 1.75 !important;
+// Optionally, ensure the overall page background matches
+body {
+  background-color: #fdfaf6 !important;
 }
-
-// ---- Headings inside content (the "door" theme) ----
-.main-content h1 {
-  color: #4FC3E0 !important;
-  font-family: 'Bangers', 'Fredoka', sans-serif !important;
-  letter-spacing: 1.5px !important;
-  border-bottom: 4px solid #E94B3C !important;
-  padding-bottom: 0.3em !important;
-}
-
-.main-content h2 {
-  color: #E94B3C !important;
-  font-family: 'Fredoka', sans-serif !important;
-  font-weight: 700 !important;
-  border-left: 8px solid #FFD23F !important;
-  padding-left: 0.6em !important;
-  margin-top: 2.5rem !important;
-}
-
-.main-content h2::before {
-  content: "🚪 ";
-  margin-right: 0.2em;
-}
-
-.main-content h3 {
-  color: #4FC3E0 !important;
-  font-family: 'Fredoka', sans-serif !important;
-  font-weight: 700 !important;
-}
-
-.main-content h3::before {
-  content: "👁️ ";
-  margin-right: 0.2em;
-  font-size: 0.85em;
-}
-
-.main-content h4 {
-  color: #1F3A4D !important;
-  font-family: 'Fredoka', sans-serif !important;
-  font-weight: 600 !important;
-}
-
-// ---- Links ----
-a {
-  color: #4FC3E0 !important;
-  font-weight: 600 !important;
-  text-decoration: none !important;
-  border-bottom: 2px dotted #4FC3E0 !important;
-}
-
-a:hover {
-  color: #E94B3C !important;
-  border-bottom: 2px solid #E94B3C !important;
-}
-
-// ---- Inline code (Boo's-door red) ----
-.main-content code {
-  background-color: #FFE8E5 !important;
-  color: #C4322A !important;
-  padding: 2px 6px !important;
-  border-radius: 4px !important;
-  font-weight: 600 !important;
-  border: 1px solid #E94B3C !important;
-}
-
-// ---- Code blocks ----
-.main-content pre {
-  background-color: #1F3A4D !important;
-  border: 3px solid #4FC3E0 !important;
-  border-radius: 10px !important;
-  box-shadow: 4px 4px 0 #1F3A4D33 !important;
-  padding: 1rem !important;
-}
-
-.main-content pre code {
-  background-color: transparent !important;
-  color: #E8F5FF !important;
-  border: none !important;
-  font-weight: 400 !important;
-}
-
-// ---- Tables ----
-.main-content table {
-  border-collapse: separate !important;
-  border-spacing: 0 !important;
-  border: 3px solid #1F3A4D !important;
-  border-radius: 10px !important;
-  overflow: hidden !important;
-  box-shadow: 4px 4px 0 #1F3A4D22 !important;
-}
-
-.main-content table th {
-  background: linear-gradient(180deg, #4FC3E0, #3BA6C2) !important;
-  color: #FFF !important;
-  font-family: 'Fredoka', sans-serif !important;
-  font-weight: 700 !important;
-  text-transform: uppercase !important;
-  letter-spacing: 0.5px !important;
-  border: none !important;
-  padding: 0.8rem 1rem !important;
-}
-
-.main-content table tr:nth-child(even) td {
-  background-color: #FFF !important;
-}
-
-.main-content table tr:nth-child(odd) td {
-  background-color: #FFF9EC !important;
-}
-
-.main-content table td {
-  border-top: 1px solid #FFD23F44 !important;
-  border-left: none !important;
-  border-right: none !important;
-  color: #1F3A4D !important;
-  padding: 0.7rem 1rem !important;
-}
-
-// ---- Strong text in Boo-door red ----
-.main-content strong {
-  color: #C4322A !important;
-}
-
-// ---- Blockquote ----
-.main-content blockquote {
-  background-color: #FFF9EC !important;
-  border-left: 6px solid #8FD14F !important;
-  border-radius: 0 10px 10px 0 !important;
-  color: #1F3A4D !important;
-  padding: 1rem 1.5rem !important;
-  font-style: italic !important;
-}
-
-// ---- Images & circuit diagram (paper-like card) ----
-.main-content img {
-  border-radius: 12px !important;
-  border: 4px solid #FFD23F !important;
-  box-shadow: 6px 6px 0 #1F3A4D22 !important;
-  background-color: #FFF !important;
-  padding: 4px !important;
-}
-
-// ---- Mermaid diagram container ("door frame") ----
-.main-content .mermaid {
-  background-color: #FFF !important;
-  border: 4px solid #4FC3E0 !important;
-  border-radius: 12px !important;
-  padding: 1rem !important;
-  box-shadow: 6px 6px 0 #1F3A4D22 !important;
-  margin: 1.5rem 0 !important;
-}
-
-// ---- Horizontal rule ----
-.main-content hr {
-  border: none !important;
-  height: 6px !important;
-  background-image: repeating-linear-gradient(
-    90deg,
-    #4FC3E0 0 20px,
-    #8FD14F 20px 40px,
-    #FFD23F 40px 60px,
-    #E94B3C 60px 80px
-  ) !important;
-  border-radius: 3px !important;
-  margin: 2rem 0 !important;
-}
-
-// ---- Iframe (YouTube embed) ----
-.main-content iframe {
-  border-radius: 12px !important;
-  border: 4px solid #E94B3C !important;
-  box-shadow: 6px 6px 0 #1F3A4D22 !important;
-}
-
-// ---- Footer ----
-.site-footer {
-  border-top: 4px solid #FFD23F !important;
-  margin-top: 3rem !important;
-}
-
-.site-footer-credits,
-.site-footer-owner {
-  color: #1F3A4D !important;
+// 5. Darker text everywhere
+body, .main-content p, .main-content li, .main-content {
+  color: #2c3e50 !important;
 }
 
 @import "{{ site.theme }}";
