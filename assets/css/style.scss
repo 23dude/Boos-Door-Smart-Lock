@@ -142,19 +142,11 @@ body {
 
 .main-content h2 {
   color: #1F2D3D !important;
-  position: relative !important;
-  padding-bottom: 0.4em !important;
+  display: table !important;
+  padding-bottom: 0.3em !important;
   margin-top: 2.2rem !important;
-}
-
-.main-content h2::after {
-  content: "";
-  display: block;
-  width: 60px;
-  height: 4px;
-  background: #FF6B5B;
-  border-radius: 2px;
-  margin-top: 0.4em;
+  border-bottom: 4px solid #FF6B5B !important;
+  border-radius: 2px !important;
 }
 
 .main-content h3 {
