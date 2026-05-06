@@ -162,7 +162,7 @@ flowchart TB
 - 🟦 **Tasks** — `fsm_task` owns all FSM logic; `io_task` owns all hardware output
 - 🟪 **Shared state** — `system_state` protected by blocking lock + condition variable
 
-*(Video: coming soon)*
+[![Watch the video](https://img.youtube.com/vi/VSNgWOtBe7w/0.jpg)](https://www.youtube.com/watch?v=VSNgWOtBe7w)
 
 ## System Description
 
