@@ -15,6 +15,55 @@ description: "Smart Lock System by Yi-Chia Wu (yw2839) and Jason Xu (jx393)"
   await mermaid.run({ querySelector: '.mermaid' });
 </script>
 
+<script type="module">
+  // Auto-build sticky top nav from h2 headings
+  const headings = document.querySelectorAll('.main-content h2');
+  if (headings.length) {
+    const nav = document.createElement('nav');
+    nav.className = 'top-nav';
+    const inner = document.createElement('div');
+    inner.className = 'top-nav-inner';
+    nav.appendChild(inner);
+
+    const brand = document.createElement('a');
+    brand.className = 'top-nav-brand';
+    brand.href = '#';
+    brand.textContent = "Boo's Door";
+    inner.appendChild(brand);
+
+    const items = [];
+    headings.forEach((h) => {
+      if (!h.id) {
+        h.id = h.textContent.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+      }
+      const link = document.createElement('a');
+      link.href = `#${h.id}`;
+      link.textContent = h.textContent;
+      link.className = 'top-nav-item';
+      inner.appendChild(link);
+      items.push(link);
+    });
+
+    document.body.insertBefore(nav, document.body.firstChild);
+
+    // Scrollspy — highlight current section
+    const observer = new IntersectionObserver((entries) => {
+      entries.forEach((entry) => {
+        if (entry.isIntersecting) {
+          items.forEach((l) => l.classList.remove('active'));
+          const link = inner.querySelector(`a[href="#${entry.target.id}"]`);
+          if (link) {
+            link.classList.add('active');
+            link.scrollIntoView({ behavior: 'smooth', inline: 'nearest', block: 'nearest' });
+          }
+        }
+      });
+    }, { rootMargin: '-15% 0px -70% 0px', threshold: 0 });
+
+    headings.forEach((h) => observer.observe(h));
+  }
+</script>
+
 # Smart Lock System
 
 ## Introduction
