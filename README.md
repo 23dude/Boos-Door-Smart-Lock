@@ -1,7 +1,5 @@
 # Smart Lock System — ECE 3140 Final Project
 
-**Team:** jx393, yw2839
-
 A FRDM-KL46Z smart lock that unlocks for valid RFID cards and detects intruders
 via vibration. Built with the onboard IMU + LCD plus an external RFID reader,
 servo motor, reed switch, WS2812 LEDs, passive buzzer, and a custom 3D-printed
