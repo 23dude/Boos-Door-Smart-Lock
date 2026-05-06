@@ -162,7 +162,15 @@ flowchart TB
 - 🟦 **Tasks** — `fsm_task` owns all FSM logic; `io_task` owns all hardware output
 - 🟪 **Shared state** — `system_state` protected by blocking lock + condition variable
 
-[![Watch the video](https://img.youtube.com/vi/VSNgWOtBe7w/0.jpg)](https://www.youtube.com/watch?v=VSNgWOtBe7w)
+<div style="position:relative;padding-bottom:56.25%;height:0;overflow:hidden;max-width:100%;margin:1em 0;">
+  <iframe style="position:absolute;top:0;left:0;width:100%;height:100%;"
+    src="https://www.youtube.com/embed/VSNgWOtBe7w"
+    title="Smart Lock System Demo"
+    frameborder="0"
+    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+    allowfullscreen>
+  </iframe>
+</div>
 
 ## System Description
 
