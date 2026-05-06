@@ -20,7 +20,7 @@
 // ---------------- TOP NAV (sticky, JS-injected) ----------------
 html {
   scroll-behavior: smooth !important;
-  scroll-padding-top: 64px !important; // leave room for sticky nav when jumping to anchor
+  scroll-padding-top: 80px !important; // leave room for sticky nav when jumping to anchor
 }
 
 .top-nav {
