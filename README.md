@@ -1,7 +1,5 @@
 # Boo's Door — Smart Lock System (ECE 3140 Final Project)
 
-**Team:** jx393, yw2839
-
 A FRDM-KL46Z smart lock themed after Boo's door in *Monsters, Inc.* — unlocks
 for valid RFID cards and detects intruders via vibration. Built with the
 onboard IMU + LCD plus an external RFID reader, servo motor, reed switch,
