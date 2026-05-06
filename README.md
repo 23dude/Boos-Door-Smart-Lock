@@ -1,5 +1,6 @@
 # Boo's Door — Smart Lock System (ECE 3140 Final Project)
 
+<<<<<<< HEAD
 **Team:** jx393, yw2839
 
 A FRDM-KL46Z smart lock themed after Boo's door in *Monsters, Inc.* — unlocks
