@@ -439,12 +439,12 @@ Each test lives under `hardware_tests/<peripheral>/` and can be flashed independ
 
 | Peripheral | What we verified | Pass criterion |
 |-----------|-----------------|----------------|
-| **Reed switch** (PTC9) | Either-edge interrupt + 20 ms software debounce | On-board green LED tracks magnet presence with no spurious edges during sustained contact |
-| **Passive buzzer** (PTA12 / TPM1_CH0) | 2 kHz PWM sourced from OSCERCLK (8 MHz) | Audible tone only after `OSC0->CR \|= ERCLKEN_MASK` — silent before, which pinpointed the missing clock gate |
-| **Servo** (PTA5 / TPM0_CH2) | 50 Hz PWM at `CnV` = 2000 / 3000 / 4000 ticks | Arm lands at 0° / 90° / 180°; external 5 V supply with shared ground is required (board LDO cannot handle 1 A start-up surge) |
-| **MFRC522 RFID** (SPI1 + PTA13 IRQ) | Register R/W, REQA polling, anti-collision UID read | Write-readback of `ModWidthReg` returns `0x55` and `0xAA` unchanged; two test cards return distinct UIDs `85 2B 0F 02` and `45 4F C8 05`; `ComIrqReg` bit 0 (`TimerIRq`) reliably discriminates card-present from card-absent |
-| **On-board LCD** (SLCD) | Digits 0–9, decimal point, colon, and extended A–Z alphabet | Six-phase cycle displays "3140", "3.14", "12:34", a 0000–9999 sweep, a 10 s countdown, and status strings "OPEn" / "SHUt" / "PASS" / "FAIL" correctly |
-| **MMA8451Q IMU** (I2C0) | `WHO_AM_I`, 14-bit XYZ data path, shake detection | `WHO_AM_I = 0x1A`; Z ≈ 4212 ≈ 1.03 g at rest (within the ±5 % spec); manual shaking produces per-axis deltas > 1000 with no false triggers when static |
+| **Reed switch** (PTC9) | Either-edge IRQ + 20 ms debounce | LED follows magnet; no spurious edges |
+| **Passive buzzer** (PTA12 / TPM1_CH0) | 2 kHz PWM from OSCERCLK (8 MHz) | Audible only after enabling `OSC0->CR ERCLKEN_MASK` |
+| **Servo** (PTA5 / TPM0_CH2) | 50 Hz PWM, `CnV` = 2000 / 3000 / 4000 | Arm hits 0° / 90° / 180°; needs external 5 V (board LDO too weak) |
+| **MFRC522 RFID** (SPI1 + PTA13 IRQ) | Register R/W, REQA, anti-collision UID | `ModWidthReg` readback OK; 2 cards → distinct UIDs (`85 2B 0F 02`, `45 4F C8 05`); `TimerIRq` bit gates presence |
+| **On-board LCD** (SLCD) | 0–9, decimal, colon, A–Z | Cycles `3140` / `3.14` / `12:34` / 0000–9999 sweep / 10 s countdown / `OPEn` / `SHUt` / `PASS` / `FAIL` |
+| **MMA8451Q IMU** (I2C0) | `WHO_AM_I`, 14-bit XYZ, shake detect | `WHO_AM_I = 0x1A`; Z ≈ 4212 (1.03 g) at rest; shake → axis delta > 1000, static stays clean |
 
 ### Integration Testing
 
