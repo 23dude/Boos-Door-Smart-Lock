@@ -124,7 +124,7 @@ The system uses two ISRs that capture hardware events as atomic flag-sets, and t
 | **`fsm_task`** | EDF real-time, 10 ms period | Polls the three flags each tick; reads RFID UID via polled SPI when card detected; runs the FSM (detection → handler → entry action); calls `fsm_set_state()` to update `system_state` and wake `io_task` |
 | **`io_task`** | Non-RT, event-driven | Sleeps on `cv_wait(&io_cv, &state_lock)` until signaled; snapshots `system_state` under the lock; drives all hardware outputs (LCD, WS2812, servo, buzzer) **outside** the lock; runs a 5 Hz beep loop during ALARM states |
 
-**Shared-state map:**
+**Shared resources:**
 
 | Resource | Writer | Reader | Protection |
 |----------|--------|--------|------------|
