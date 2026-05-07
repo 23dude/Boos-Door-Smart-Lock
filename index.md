@@ -439,12 +439,12 @@ Each test lives under `hardware_tests/<peripheral>/` and can be flashed independ
 
 | Peripheral | What we verified | Pass criterion |
 |-----------|-----------------|----------------|
-| **Reed switch** (PTC9) | Either-edge IRQ + 20 ms debounce | LED follows magnet; no spurious edges |
-| **Passive buzzer** (PTA12 / TPM1_CH0) | 2 kHz PWM from OSCERCLK (8 MHz) | Audible only after enabling `OSC0->CR ERCLKEN_MASK` |
-| **Servo** (PTA5 / TPM0_CH2) | 50 Hz PWM, `CnV` = 2000 / 3000 / 4000 | Arm hits 0° / 90° / 180°; needs external 5 V (board LDO too weak) |
-| **MFRC522 RFID** (SPI1 + PTA13 IRQ) | Register R/W, REQA, anti-collision UID | `ModWidthReg` readback OK; 2 cards → distinct UIDs (`85 2B 0F 02`, `45 4F C8 05`); `TimerIRq` bit gates presence |
-| **On-board LCD** (SLCD) | 0–9, decimal, colon, A–Z | Cycles `3140` / `3.14` / `12:34` / 0000–9999 sweep / 10 s countdown / `OPEn` / `SHUt` / `PASS` / `FAIL` |
-| **MMA8451Q IMU** (I2C0) | `WHO_AM_I`, 14-bit XYZ, shake detect | `WHO_AM_I = 0x1A`; Z ≈ 4212 (1.03 g) at rest; shake → axis delta > 1000, static stays clean |
+| **Reed switch** (PTC9) | Detect door open / close via magnet, with a 20 ms wait to filter noise | Onboard LED tracks the magnet; no false flickers when held still |
+| **Passive buzzer** (PTA12) | Play a 2 kHz tone | Tone only plays after enabling the external oscillator — silent before that pinpointed the missing clock setting |
+| **Servo** (PTA5) | Rotate arm to 0° / 90° / 180° | Arm lands on each angle; needs an external 5 V supply (board's regulator can't handle the start-up surge) |
+| **MFRC522 RFID** (SPI1 + PTA13) | Talk to the RFID reader; read a card's ID | Two test cards return distinct IDs; the "card present" flag fires reliably |
+| **On-board LCD** (SLCD) | Display numbers and letters | Shows `3140`, `3.14`, `12:34`, a 0000–9999 sweep, a 10 s countdown, and status words `OPEn` / `SHUt` / `PASS` / `FAIL` |
+| **MMA8451Q IMU** (I2C0) | Read the accelerometer and detect shaking | Reads ≈ 1 g downward at rest (matches gravity); shaking produces big spikes; held still, the readings stay quiet |
 
 ### Integration Testing
 
@@ -474,13 +474,13 @@ Motor + RFID worked. Buzzer + motor worked. All three together: froze after the 
 
 ### 3. Hardware Offloading Replaced a Complex FFT Pipeline
 
-Original plan: ISR → relay buffer → FFT task to detect abnormal vibration. The onboard IMU has built-in Transient Detection — fires an interrupt when acceleration exceeds threshold. Whole pipeline replaced: 0% CPU, 0 KB RAM, one flag.
+Original plan: ISR → relay buffer → FFT task to detect abnormal vibration. The onboard IMU has built-in Transient Detection that fires an interrupt when acceleration exceeds threshold. Whole pipeline replaced: 0% CPU, 0 KB RAM, one flag.
 
 ### 4. Phantom Re-Lock After Unlock
 
-After unlocking, beep EMI spikes the reed pin for microseconds → fake "door closed" → instant re-lock. Debounce can't help — fake and real close events look identical 20 ms later.
+After unlocking, beep EMI spikes the reed pin for microseconds → fake "door closed" → instant re-lock. Debounce can't help. Fake and real close events look identical 20 ms later.
 
-Fix: a guard flag enforcing "door can't close without first opening". Reject any close event unless the pin was HIGH at least once since unlock. EMI spikes (μs) almost never align with the 10 ms tick; real openings (100s of ms) get sampled dozens of times — guard separates them cleanly.
+Fix: a guard flag enforcing "door can't close without first opening". Reject any close event unless the pin was HIGH at least once since unlock. EMI spikes (μs) almost never align with the 10 ms tick; real openings (100s of ms) get sampled dozens of times. The guard separates them cleanly.
 
 ## Resources
 
