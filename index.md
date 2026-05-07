@@ -126,7 +126,7 @@ Neither ISR reads SPI or I2C — all protocol work happens in task context to ke
 | **`fsm_task`** | EDF real-time, 10 ms period | Polls the three flags each tick; reads RFID UID via polled SPI when card detected; runs the FSM (detection → handler → entry action); calls `fsm_set_state()` to update `system_state` and wake `io_task` |
 | **`io_task`** | Non-RT, event-driven | Sleeps on `cv_wait(&io_cv, &state_lock)` until signaled; snapshots `system_state` under the lock; drives all hardware outputs (LCD, WS2812, servo, buzzer) **outside** the lock; runs a 5 Hz beep loop during ALARM states |
 
-**Shared-state interface between tasks:**
+**Shared-state map:**
 
 | Resource | Writer | Reader | Protection |
 |----------|--------|--------|------------|
@@ -371,7 +371,7 @@ The lock is held only for the snapshot copy — under 1 µs — while servo, LCD
 
 #### 3. PIT ISR → both tasks, multi-word: interrupt-disable snapshot
 
-`current_time` has two 32-bit fields (`sec` and `msec`). Reading both takes two CPU instructions, and a hardware timer interrupt can fire between them at a second rollover, producing a timestamp one second in the past. This caused a real bug: the unlock beep intermittently did not play because the delay function thought 1000 ms had already elapsed on its first iteration.
+`current_time` has two 32-bit fields (`sec` and `msec`). Reading both takes two CPU instructions, and a hardware timer interrupt can fire between them at a second rollover, producing a timestamp one second in the past.
 
 ```c
 static inline realtime_t current_time_snapshot(void) {
@@ -383,8 +383,6 @@ static inline realtime_t current_time_snapshot(void) {
     return t;
 }
 ```
-
-The IRQ-disable window is 2 `LDR` instructions (~4 cycles at 48 MHz), well under the 1 ms PIT tick. No timer ticks dropped.
 
 ### Scheduling Strategy
 
