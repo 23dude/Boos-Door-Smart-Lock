@@ -345,9 +345,9 @@ static uint32_t cooldown_ticks       = 0;    /* DENIED 1s / post-alarm 1s lockou
 static uint8_t    door_debouncing           = 0;
 static realtime_t door_debounce_start       = { 0, 0 };
 static uint8_t    reed_low_count            = 0;  /* used by ALARM_TIMEOUT polling fallback */
-/* [KEY] 門曾開過旗標: 進入 ST_UNLOCKED 後必須先看到 pin=HIGH (門實際打開),
- * 才允許 EV_DOOR_CLOSED_IRQ 觸發。防止 buzzer EMI 在門從未開過的情況下
- * 產生假 falling edge -> debounce 讀到 LOW -> 立即誤判 door-close。*/
+/* [KEY] door-opened guard flag: after entering ST_UNLOCKED, EV_DOOR_CLOSED_IRQ
+ * is rejected until pin=HIGH (door actually opened) is observed. Prevents
+ * buzzer EMI from faking a falling edge -> debounce reads LOW -> false close. */
 static uint8_t    door_opened_since_unlock  = 0;
 
 // Reed switch — PTC9, active-LOW (magnet closes contact, pulls pin low).
@@ -773,7 +773,7 @@ static event_t poll_door_irq(void)
     door_debouncing = 0;
     if (pin_lvl != DOOR_CLOSED_LEVEL) return EV_NONE;
 
-    /* ST_UNLOCKED 額外守衛: 門沒有真正開過 -> 拒絕 (EMI 假觸發) */
+    /* ST_UNLOCKED extra guard: door never actually opened -> reject (EMI false trigger) */
     if (system_state == ST_UNLOCKED && !door_opened_since_unlock) return EV_NONE;
 
     return EV_DOOR_CLOSED_IRQ;

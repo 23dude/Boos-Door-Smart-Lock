@@ -11,8 +11,8 @@
 #include "lcd.h"
 
 
-/* segments[digit][segment_list] — 7-seg 段碼
- * 修正：digit 5 原為 "ACDDFG"（多餘的 D 重複），改成正確的 "ACDFG"
+/* segments[digit][segment_list] — 7-seg segment codes
+ * Fix: digit 5 was originally "ACDDFG" (duplicate D); corrected to "ACDFG".
  */
 const char segments[10][8] = {"ABCDEF", "BC", "ABEDG", "ABCDG", "BCFG", "ACDFG", "ACDEFG", "ABC", "ABCDEFG", "ABCDFG"};
 LCD_Pin pins[13];
@@ -31,11 +31,12 @@ void init_lcd() {
 	slcd_config_t config;
 	slcd_clock_config_t clkConfig = {kSLCD_AlternateClk1, kSLCD_AltClkDivFactor1, kSLCD_ClkPrescaler01, false};
 
-	/* 整合版:BOARD_InitPins / BOARD_BootClockRUN 已在 main 呼叫過,不要重複呼叫
-	 * 否則會覆蓋掉 SPI / I2C / GPIO IRQ 等其他模組的 pin 設定
+	/* Integration build: BOARD_InitPins / BOARD_BootClockRUN are already
+	 * called in main; do NOT call again or they will overwrite SPI / I2C /
+	 * GPIO IRQ pin configs from other modules.
 	 */
-	// BOARD_InitPins();      // 已被 main 呼叫,移到 main 統一管理
-	// BOARD_BootClockRUN();  // 同上
+	// BOARD_InitPins();      // already called in main
+	// BOARD_BootClockRUN();  // ditto
 
 	/* SLCD get default configure. */
 	/*
@@ -192,27 +193,28 @@ void clearDisplay() {
 
 
 // =====================================================================
-//  Extended API: 字母支援
-//  7-seg 無法表達的字母（K, M, V, W, X, Z）不在表中，呼叫會回傳 1
+//  Extended API: letter support
+//  Letters that 7-seg can't render (K, M, V, W, X, Z) are not in the table
+//  and will cause displayChar() to return 1.
 // =====================================================================
 typedef struct { char c; const char* seg; } char_segments_t;
 
 static const char_segments_t letters[] = {
-    // 大寫字母（視覺辨識良好者）
+    // Uppercase (visually distinct on 7-seg)
     { 'A', "ABCEFG" },
     { 'C', "ADEF"   },
     { 'E', "ADEFG"  },
     { 'F', "AEFG"   },
     { 'G', "ACDEF"  },
     { 'H', "BCEFG"  },
-    { 'I', "BC"     },   // 用右側 (也可以用 "EF" 左側)
+    { 'I', "BC"     },   // right-side (could also use "EF" left-side)
     { 'J', "BCDE"   },
     { 'L', "DEF"    },
-    { 'O', "ABCDEF" },   // 與 0 長相相同
+    { 'O', "ABCDEF" },   // identical to 0
     { 'P', "ABEFG"  },
-    { 'S', "ACDFG"  },   // 與 5 長相相同
+    { 'S', "ACDFG"  },   // identical to 5
     { 'U', "BCDEF"  },
-    // 小寫字母（大寫無法表達者用小寫）
+    // Lowercase (used when uppercase can't be rendered)
     { 'b', "CDEFG"  },
     { 'd', "BCDEG"  },
     { 'h', "CEFG"   },
@@ -223,21 +225,21 @@ static const char_segments_t letters[] = {
     { 't', "DEFG"   },
     { 'u', "CDE"    },
     { 'y', "BCDFG"  },
-    // 符號
-    { ' ', ""       },   // 空白
-    { '-', "G"      },   // 破折號 / 負號
-    { '_', "D"      },   // 底線
+    // Symbols
+    { ' ', ""       },   // space
+    { '-', "G"      },   // dash / minus
+    { '_', "D"      },   // underscore
 };
 
 #define NUM_LETTERS  (sizeof(letters) / sizeof(letters[0]))
 
 int displayChar(int disp_num, char c) {
-    // 數字：沿用現有的 segments[] 表
+    // Digits: use existing segments[] table
     if (c >= '0' && c <= '9') {
         displayDigit(disp_num, c - '0');
         return 0;
     }
-    // 字母與符號：查 letters 表
+    // Letters and symbols: look up letters[] table
     for (unsigned int i = 0; i < NUM_LETTERS; i++) {
         if (letters[i].c == c) {
             clearDigit(disp_num);
@@ -249,7 +251,7 @@ int displayChar(int disp_num, char c) {
             return 0;
         }
     }
-    return 1;   // 不支援的字元
+    return 1;   // unsupported character
 }
 
 void displayString(const char* str) {

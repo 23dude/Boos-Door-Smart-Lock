@@ -1,52 +1,54 @@
 /*
- * ws2812.c — WS2812B 序列 LED C 端輔助(48 MHz integration 版)
+ * ws2812.c — WS2812B serial LED C-side helpers (48 MHz integration build)
  *
- * 對應 ASM:ws2812_lowlevel.s (set_led)
+ * Pairs with ASM: ws2812_lowlevel.s (set_led)
  *
- * 注意:
- *   - 整個 set_led 是 atomic bit-bang(每 bit ~1.48 µs × 24 bits ≈ 35 µs),
- *     期間任何 ISR 搶走 CPU 都會打亂時序 → 呼叫前若需要嚴謹時序,自行
- *     __disable_irq() / __enable_irq() 包起來
- *   - WS2812B 需要 ≥ 50 µs LOW 才會 latch,set_leds() 內 for 迴圈間隔
- *     極短(幾微秒),所以 daisy-chain 不會被誤判;最後一顆送完之後
- *     自然進入 idle LOW,~50µs 後資料 latch 顯示
+ * Notes:
+ *   - set_led is an atomic bit-bang (~1.48 µs/bit × 24 bits ≈ 35 µs total).
+ *     Any ISR preempting it will glitch the timing. Wrap with
+ *     __disable_irq() / __enable_irq() if strict timing is required.
+ *   - WS2812B needs >= 50 µs LOW to latch. The for-loop gap inside
+ *     set_leds() is only a few µs, so daisy-chain isn't mis-latched mid-frame;
+ *     after the last LED, the line idles LOW and data latches ~50 µs later.
  */
 
 #include "fsl_common.h"
 #include "ws2812.h"
 
-/* PTE3 定義(與 ASM 內 PTE_PSOR / PTE_PCOR 一致) */
+/* PTE3 (matches PTE_PSOR / PTE_PCOR used in ASM) */
 #define WS2812_PIN  3U
 
 void ws2812_init(void)
 {
-    /* PortE clock gate (BOARD_InitPins 通常已開,defensive 再開一次) */
+    /* PortE clock gate (usually opened by BOARD_InitPins; defensive re-open) */
     SIM->SCGC5 |= SIM_SCGC5_PORTE_MASK;
 
-    /* PTE3 → ALT1 (GPIO),其他屬性清掉(無 pull,普通 drive) */
+    /* PTE3 -> ALT1 (GPIO); clear other fields (no pull, standard drive) */
     PORTE->PCR[WS2812_PIN] = PORT_PCR_MUX(1);
 
-    /* GPIO 方向:output */
+    /* GPIO direction: output */
     PTE->PDDR |= (1U << WS2812_PIN);
 
-    /* 開機 idle LOW(WS2812B latch 用) */
+    /* Idle LOW at boot (required by WS2812B latch logic) */
     PTE->PCOR = (1U << WS2812_PIN);
 
-    /* ⭐ Latch reset delay
-     * WS2812B 規格:第一次送 bit 前 DIN 必須 LOW > 50 µs (有些 clone 需 > 280 µs),
-     * 否則上電浮空時拾取的雜訊會讓鏈路在「frame 中段」狀態,第一個 set_led
-     * 送 24 bits 進去會被當成 frame 後段,造成 LED1 顏色錯亂(典型症狀:
-     * LED1 綠 / LED2 紅,因為錯位剛好把 R byte 的 bit 跑到 G byte 位置)。
-     * 在 init 末段等 ~1 ms 確保整條鏈乾淨重置。
-     * 校正:單執行緒 (System_Init_All 階段) volatile loop 約 5 cycles/iter
-     *       → 5000 iter × 5 / 48MHz ≈ 520 µs。安全邊際足夠。 */
+    /* Latch reset delay
+     * WS2812B spec: DIN must be LOW > 50 µs before the first bit (some
+     * clones need > 280 µs). Without this, power-on noise on the floating
+     * line leaves the chain mid-frame, and the first set_led's 24 bits get
+     * interpreted as the tail of a previous frame -> LED1 color mismatch
+     * (typical symptom: LED1 green / LED2 red, because R-byte bits land in
+     * the G-byte slot). Waiting ~1 ms here resets the whole chain cleanly.
+     * Calibration: single-threaded (System_Init_All) volatile loop ~5 cycles/iter
+     *   -> 5000 iter × 5 / 48 MHz ≈ 520 µs. Plenty of margin. */
     for (volatile uint32_t i = 0; i < 5000U; i++) { }
 }
 
 void set_leds(grb32_t *vals, uint32_t num_led)
 {
-    /* daisy-chain:第一顆吃前 24 bits,把後續 bits 透過自家 D-out 接力給下一顆。
-     * 只要 set_led 之間的 C 迴圈延遲 < 50 µs,中間不會被 latch 截斷。 */
+    /* Daisy-chain: the first LED consumes the first 24 bits, then forwards
+     * subsequent bits to the next via its own D-out. As long as the C-loop
+     * gap between set_led calls stays < 50 µs, no mid-frame latch happens. */
     for (uint32_t i = 0; i < num_led; i++) {
         set_led(vals[i]);
     }

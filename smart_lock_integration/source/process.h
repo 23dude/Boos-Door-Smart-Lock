@@ -23,8 +23,8 @@ struct process_state{
 	unsigned int *orig_sp;
 	int n;
 	struct process_state * next;
-	/* Lab 4 lock_blocking 用 (整合專案保留以便 Step 2c 啟用 state_lock) */
-	int blocked;             // 0 = 可執行, 1 = 卡在 lock wait queue
+	/* used by Lab 4 lock_blocking (kept in integration for Step 2c state_lock) */
+	int blocked;             // 0 = runnable, 1 = parked on lock wait queue
 	/* Lab 5 additions */
 	int is_realtime;         // 0 = non-RT, 1 = RT
 	realtime_t arrival_time; // absolute time when task becomes eligible

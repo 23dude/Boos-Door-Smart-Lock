@@ -134,7 +134,7 @@ int process_create (void (*f)(void), int n) {
 	proc->sp = proc->orig_sp = sp;
 	proc->n = n;
 	proc->is_realtime = 0;
-	proc->blocked = 0;   /* Lab 4 lock_blocking 用 */
+	proc->blocked = 0;   /* used by Lab 4 lock_blocking */
 
 	enqueue(proc, &process_queue);
 
@@ -155,7 +155,7 @@ int process_rt_create(void (*f)(void), int n, realtime_t *start, realtime_t *dea
 	proc->sp = proc->orig_sp = sp;
 	proc->n = n;
 	proc->is_realtime = 1;
-	proc->blocked = 0;   /* Lab 4 lock_blocking 用 */
+	proc->blocked = 0;   /* used by Lab 4 lock_blocking */
 	proc->arrival_time = *start;
 
 	/* Compute absolute deadline = start + relative_deadline */

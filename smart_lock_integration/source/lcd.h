@@ -67,18 +67,17 @@ void clearDisplay();
 
 
 // =====================================================================
-//  Extended API: 字母顯示 (數字 / A-Z / a-z / 空白 / '-' / '_')
-//  無法顯示的字母 (K, M, V, W, X, Z) 會被忽略
+//  Extended API: character display (digits / A-Z / a-z / space / '-' / '_')
+//  Unsupported letters (K, M, V, W, X, Z) are ignored
 // =====================================================================
 
-// 在指定 digit 顯示一個字元 (數字或字母)
+// Display one char (digit or letter) at the given digit position.
 // disp_num: 1-4
-// 回傳 0 = OK，非 0 = 字元不支援
+// Returns 0 = OK, non-zero = character unsupported
 int displayChar(int disp_num, char c);
 
-// 顯示最多 4 個字元的字串；少於 4 字元用空白補齊
-// 超過 4 字元的部分被忽略
-// 範例：displayString("OPEn"), displayString("FAIL"), displayString("PASS")
+// Display up to 4 chars; pads with spaces if shorter, truncates if longer.
+// Examples: displayString("OPEn"), displayString("FAIL"), displayString("PASS")
 void displayString(const char* str);
 
 
