@@ -290,9 +290,9 @@ stateDiagram-v2
 - `ALARM_VIBRATION` is dismissed **only** by a valid card scan. Closing the door is ignored — an intruder cannot silence the alarm by briefly closing and reopening the door.
 - `ALARM_TIMEOUT` is dismissed **only** by physically closing the door. A card scan is ignored — the user must fix the problem (close the door) rather than tap out of the alarm.
 
-This was a direct response to a security flaw in an earlier single-`ALARM` design: an intruder could trigger the vibration alarm and then briefly close/reopen the door to silence it without ever presenting a valid card. Splitting `ALARM` into two states with mutually exclusive exits closes that bypass — the dismissal credential matches the threat.
+Our earlier single-`ALARM` design had a bypass: trigger the vibration alarm, then briefly close and reopen the door to silence it, no card needed. Splitting `ALARM` into two states with separate dismissal conditions fixes it.
 
-**EMI-aware alarm design.** Both alarm states run the buzzer at 5 Hz (100 ms ON / 100 ms OFF) rather than continuously. The OFF window lets the buzzer's switching noise dissipate so the RFID reader's SPI bus can operate cleanly — critical for `ALARM_VIBRATION` where a card tap must be readable to dismiss the alarm. In `ALARM_TIMEOUT`, the reed switch IRQ is corrupted by buzzer EMI, so the system falls back to directly polling the pin 3 consecutive times to confirm the door is closed.
+**EMI-aware alarm design.** Both alarm states pulse the buzzer at 5 Hz (100 ms ON / 100 ms OFF), not continuously. The OFF window keeps the SPI bus clean so a dismiss-card can be read during `ALARM_VIBRATION`. In `ALARM_TIMEOUT`, buzzer noise corrupts the reed-switch interrupt, so we poll the pin directly (3 consecutive reads = closed).
 
 ### Concurrency Architecture
 
@@ -336,9 +336,9 @@ void PORTC_PORTD_IRQHandler(void) {
 
 #### 2. `fsm_task` → `io_task`: blocking lock + condition variable
 
-`system_state` is a multi-byte value shared between the two tasks. We use a **blocking lock** to protect it — unlike a spinlock, a task that cannot acquire a blocking lock sleeps and yields the CPU rather than spinning, which is required on a single-CPU preemptive system where spinning would deadlock.
+`system_state` is multi-byte, shared by both tasks. A **blocking lock** protects it: a task that can't acquire it sleeps until released.
 
-Without a condition variable, `io_task` would have to repeatedly wake up, grab the lock, check whether state changed, and go back to sleep — wasting CPU when nothing has happened. With `cv_wait`, it sleeps until signaled. Two races are explicitly prevented:
+Without a condition variable, `io_task` would poll the state in a loop, wasting CPU. With `cv_wait`, it sleeps until signaled. Two races are explicitly prevented:
 
 ```c
 // fsm_task — signal under lock prevents lost wakeup
@@ -384,7 +384,7 @@ static inline realtime_t current_time_snapshot(void) {
 }
 ```
 
-The IRQ-disable window is only 2 `LDR` instructions — under 4 CPU cycles at 48 MHz, far too short for the 1 ms PIT tick to be missed. This is fundamentally different from disabling interrupts around a long operation, which would cause timer ticks to be dropped.
+The IRQ-disable window is 2 `LDR` instructions (~4 cycles at 48 MHz), well under the 1 ms PIT tick. No timer ticks dropped.
 
 ### Scheduling Strategy
 
