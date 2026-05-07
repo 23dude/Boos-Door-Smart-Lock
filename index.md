@@ -466,21 +466,21 @@ Every step's source snapshot is preserved in the repo at `smart_lock_integration
 
 ### 1. Replacing Round-Robin with Event-Driven IO
 
-With only two tasks, Round-Robin was wasteful — the IO task would be context-switched in and out even when idle. We switched to a condition-variable model: the FSM task signals the IO task after each state change, the IO task drives the hardware and goes back to sleep. This eliminates unnecessary scheduling overhead entirely.
+With only 2 tasks, Round-Robin context-switches the idle `io_task` uselessly. Moved to a condition-variable model: `fsm_task` signals on state change, `io_task` drives hardware then sleeps. Idle = 0% CPU.
 
 ### 2. Buzzer EMI Locking Up the RFID Reader
 
-Motor + RFID worked. Buzzer + motor worked. All three together: the system froze after the first swipe and never recovered. After ruling out pin conflicts, we identified buzzer EMI as the culprit — it silently corrupts the RFID SPI bus. Fix: after every buzz, a flag is set and the RFID module performs a full soft reset on the next FSM tick, once the EMI has dissipated.
+Motor + RFID worked. Buzzer + motor worked. All three together: froze after the first swipe. Pin conflicts ruled out → buzzer EMI corrupts the SPI bus. Fix: after every buzz, set `mfrc522_needs_reinit`; RFID does a soft reset on the next FSM tick, once EMI dissipates.
 
 ### 3. Hardware Offloading Replaced a Complex FFT Pipeline
 
-We originally planned a multi-stage software pipeline — ISR → relay buffer → temporary buffer → FFT compute task — to detect abnormal vibration. During implementation we found the onboard IMU has built-in Transient Detection: it monitors acceleration internally and fires an interrupt when a threshold is exceeded. This eliminated the entire pipeline: 0% CPU overhead, 0 KB RAM, one flag. The lesson: always check what the hardware can already do before building a software solution.
+Original plan: ISR → relay buffer → FFT task to detect abnormal vibration. The onboard IMU has built-in Transient Detection — fires an interrupt when acceleration exceeds threshold. Whole pipeline replaced: 0% CPU, 0 KB RAM, one flag.
 
 ### 4. Phantom Re-Lock After Unlock
 
-After unlocking, the unlock beep's EMI spikes the reed switch pin for a few microseconds, triggering a fake "door closed" event and immediately re-locking the system. Standard debounce cannot help — both real and fake close events look identical 20 ms later.
+After unlocking, beep EMI spikes the reed pin for microseconds → fake "door closed" → instant re-lock. Debounce can't help — fake and real close events look identical 20 ms later.
 
-Fix: a guard flag encoding a simple physical invariant — a door cannot close without first having opened. We reject any close event unless the pin has been observed HIGH at least once since unlock. EMI spikes last only microseconds and are essentially never caught by the 10 ms sampling tick; a real door opening lasts hundreds of milliseconds and is sampled dozens of times. The guard flag exploits this timing difference to cleanly separate the two cases.
+Fix: a guard flag enforcing "door can't close without first opening". Reject any close event unless the pin was HIGH at least once since unlock. EMI spikes (μs) almost never align with the 10 ms tick; real openings (100s of ms) get sampled dozens of times — guard separates them cleanly.
 
 ## Resources
 
