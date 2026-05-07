@@ -454,13 +454,13 @@ Every step's source snapshot is preserved in the repo at `smart_lock_integration
 
 | Step | What was added | Key challenge / pass criterion |
 |------|---------------|-------------------------------|
-| **1** | EDF scheduler + 2-task skeleton | 10 ms tick on time; no deadline miss |
-| **2** | RFID + LCD + servo + buzzer + WS2812B into FSM | Valid → `ST_UNLOCKED`; LCD `SHUt`/`OPEn`/`FAIL` live; servo 0° / 90°; ALARM 5 Hz flash; buzzer EMI corrupts SPI → deferred MFRC522 re-init |
-| **3** | EDF period tuned, reed-switch close detect, `ST_ALARM_TIMEOUT` | Bimodal work-time → 10 ms period (PIT LDVAL 1.6× offset fixed); 20 ms debounce; buzzer EMI floods reed IRQ → polling fallback |
-| **4** | `ST_ALARM_VIBRATION` (MMA8451Q transient) | 5 Hz beep gives SPI window for dismissal; grace + lockout blocks re-triggers |
-| **5** | FSM split into detection / handler / entry-action | Behavior unchanged; transitions centralized in one table |
-| **6** | Dummy tasks removed; busy-loop → wall-clock delays | Timing no longer depends on iteration calibration |
-| **7** | `cv_wait` replaces polling in `io_task` | `io_task` 0% CPU idle; `fsm_task` sub-µs latency via TFLG1 poll |
+| **1** | Real-time scheduler + two-task skeleton | FSM task runs every 10 ms on time; no missed deadlines |
+| **2** | Wired all peripherals (RFID, LCD, servo, buzzer, LED strip) into the state machine | Valid card unlocks the door; LCD shows live status (`SHUt` / `OPEn` / `FAIL`); servo turns to 0° / 90°; alarm flashes LEDs 5 times per second. Buzzer's electrical noise corrupts the RFID bus, so we reset the RFID module after each beep |
+| **3** | Tuned the scheduler period, added magnet-sensor close detection, added "door left open too long" alarm | FSM task work-time fits inside 10 ms; fixed a 1.6× timer offset bug; 20 ms wait filters false magnet flickers. During the alarm, buzzer noise floods the magnet sensor, so we poll the pin directly instead |
+| **4** | Vibration alarm using the IMU's built-in motion detection | Beeping at 5 Hz (not continuously) leaves silent gaps so the RFID reader can still scan a dismiss-card. A grace period and lockout block false re-triggers |
+| **5** | Refactored the FSM into three layers: detect input, decide transition, run entry action | Behavior unchanged; all transitions live in one table |
+| **6** | Removed placeholder tasks; replaced spin-wait delays with real-time delays | Timing now matches real seconds, not loop counts |
+| **7** | IO task sleeps until signaled, instead of constantly polling | IO task uses 0% CPU when idle; FSM task wakes up within 1 microsecond of its deadline |
 
 ## Key Challenges
 
