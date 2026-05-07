@@ -242,12 +242,12 @@ typedef enum {
     EV_COOLDOWN_EXPIRED,
 } event_t;
 
-// ⭐ 受 state_lock 保護的共享資源
+//   受 state_lock 保護的共享資源
 volatile state_t  system_state         = ST_LOCKED;
 volatile uint8_t  state_changed_flag   = 0;
 lock_t            state_lock;             /* l_init 在 main 裡呼叫 */
 
-// ⭐ 暫態 feedback 訊息(也由 state_lock 保護)
+//   暫態 feedback 訊息(也由 state_lock 保護)
 //   用途:DENIED 等不改 state 但要在 LCD 短暫顯示文字的場景
 //   生命週期:fsm_task 設 → io_task 讀並顯示 → 下次 state 變動時 LCD 自動切回 state 字串
 volatile char     feedback_msg[5]      = { 0, 0, 0, 0, 0 };  /* 4 char + null */
@@ -289,24 +289,24 @@ static inline char hex_nibble(uint8_t n) {
 // =====================================================================
 volatile uint8_t rfid_detected_flag = 0;
 
-// ⭐ Step 2e-ii: io_task → fsm_task 通知。buzzer 播完後,fsm_task 必須
+//   Step 2e-ii: io_task → fsm_task 通知。buzzer 播完後,fsm_task 必須
 //   立刻 re-init MFRC522,避免 EMI 期間 SPI 被打壞、留下 phantom detect
 //   狀態(連續 DENIED 卡住的根因)
 volatile uint8_t mfrc522_needs_reinit = 0;
 
-// ⭐ Step 3a: EDF 排程狀態(只 fsm_task 用)
+//   Step 3a: EDF 排程狀態(只 fsm_task 用)
 //   fsm_last_start 由 main() 設首次啟動時間,fsm_task body 末段每輪 += 10ms
 #define FSM_PERIOD_MS  10
 realtime_t fsm_last_start = { 0, 0 };
 
-// ⭐ Cooldown 機制
+//   Cooldown 機制
 //   PASS:無限期(0xFFFFFFFFU 哨兵值,不倒數,只能 reed event 解除)
 //   DENIED:1 秒定時 cooldown,期滿自動解除
 //   單位:fsm_task tick (10ms wall-clock,因 process.c LDVAL 已校到 24MHz bus)
 #define COOLDOWN_INDEFINITE    0xFFFFFFFFU   /* PASS 用,等 reed 關門事件 */
 #define COOLDOWN_DENIED_TICKS  100           /* 1 秒 = 100 × 10ms */
 
-// ⭐ Step 3c: PASS → UNLOCKED 後 5 秒未關門 → ST_ALARM_TIMEOUT
+//   Step 3c: PASS → UNLOCKED 後 5 秒未關門 → ST_ALARM_TIMEOUT
 #define UNLOCK_TIMEOUT_TICKS   500           /* 5 秒 = 500 × 10ms */
 static uint32_t unlock_timeout_ticks = 0;    /* PASS 設 500,fsm_task 倒數 */
 static uint32_t cooldown_ticks       = 0;    /* DENIED 1s / PASS-from-ALARM 1s lockout / INDEFINITE */
@@ -316,14 +316,14 @@ static uint8_t    door_debouncing      = 0;
 static realtime_t door_debounce_start  = { 0, 0 };
 static uint8_t    reed_low_count       = 0;  /* ALARM_TIMEOUT polling fallback 用 */
 
-// ⭐ Reed switch (PTC9) — pin_mux.c 已配置 GPIO + pull-up + IRQC=0xB (either edge)
+//   Reed switch (PTC9) — pin_mux.c 已配置 GPIO + pull-up + IRQC=0xB (either edge)
 //   DOOR_CLOSED_LEVEL = 0(磁簧接通拉低 PTC9);DEBOUNCE_MS = 20(V3 實測)
 #define REED_PIN              9
 #define DOOR_CLOSED_LEVEL     0
 #define DEBOUNCE_MS           20
 volatile uint8_t door_event_flag = 0;   /* PORTC_PORTD_IRQHandler 設,fsm_task 清 */
 
-// ⭐ Step 4: IMU INT1 (PTC5) 震動偵測
+//   Step 4: IMU INT1 (PTC5) 震動偵測
 //   pin_mux.c 已配置 GPIO + pull-up + IRQC=0xA (falling edge)
 //   ELE=0 不 latch:每個 transient 對應一次 falling edge IRQ,免讀 TRANSIENT_SRC
 #define IMU_INT_PIN              5
@@ -331,7 +331,7 @@ volatile uint8_t  vibration_flag = 0;       /* PORTC_PORTD_IRQHandler 設,fsm_ta
 volatile uint32_t vibration_irq_count = 0;  /* debug:ISR 進來次數,在 [CLOCK] 印 */
 static uint32_t vibration_grace_ticks = 0;  /* ALARM 解除後 N tick 內吞掉 vibration_flag */
 
-// ⭐ Step 4: MMA8451Q I2C 與 transient register 配置
+//   Step 4: MMA8451Q I2C 與 transient register 配置
 #define MMA_I2C                  I2C0
 #define MMA_I2C_ADDR             0x1D
 #define MMA_I2C_BAUDRATE         100000U
@@ -355,7 +355,7 @@ void PORTA_IRQHandler(void)
     }
 }
 
-// ⭐ Step 3b/4: PORTC ISR — reed switch (PTC9) + IMU INT1 (PTC5) 共用
+//   Step 3b/4: PORTC ISR — reed switch (PTC9) + IMU INT1 (PTC5) 共用
 //   每個來源獨立 if 分支,各自設 flag + 清自己的 ISFR bit
 void PORTC_PORTD_IRQHandler(void)
 {
@@ -471,7 +471,7 @@ static uint8_t MFRC522_AntiColl(uint8_t *uid)
 }
 
 // =====================================================================
-// ⭐ Step 4: MMA8451Q I2C helpers + transient detection init
+//    Step 4: MMA8451Q I2C helpers + transient detection init
 //    參考 imu_test.c (frdmkl46z_i2c_read_accel_value_transfer 範例改編)
 // =====================================================================
 static status_t mma_write_reg(uint8_t reg, uint8_t val)
@@ -544,7 +544,7 @@ static int MMA_Init_Transient(void)
 
 // =====================================================================
 // LCD 顯示輔助:把 4-字元字串依序顯示到 4 個 digit
-//   ⭐ 整體旋轉 180°(板子倒著放)
+//     整體旋轉 180°(板子倒著放)
 //      - 位置反轉:digit 1↔4, 2↔3 (rp = 5 - pos)
 //      - 段映射:A↔D, B↔E, C↔F,G 中段不變(7-seg 物理對稱)
 // =====================================================================
@@ -639,7 +639,7 @@ static const char *state_to_lcd_string(state_t s)
 }
 
 // =====================================================================
-// ⭐ Writer pattern: 寫 system_state 必須走這個 helper
+//    Writer pattern: 寫 system_state 必須走這個 helper
 // =====================================================================
 static void fsm_set_state(state_t new_state)
 {
@@ -649,7 +649,7 @@ static void fsm_set_state(state_t new_state)
     l_unlock(&state_lock);
 }
 
-// ⭐ 送暫態 feedback 訊息 (不改 system_state,只在 LCD 短暫顯示)
+//   送暫態 feedback 訊息 (不改 system_state,只在 LCD 短暫顯示)
 //   msg 必須是 4 字元字串(如 "FAIL")
 static void fsm_signal_feedback(const char *msg)
 {
@@ -669,7 +669,7 @@ static void fsm_signal_feedback(const char *msg)
 // =====================================================================
 
 // =====================================================================
-// ⭐ Step 5 refactor: FSM helpers — 符合 PDF "State Machine Overview"
+//   Step 5 refactor: FSM helpers — 符合 PDF "State Machine Overview"
 //
 // 架構:
 //   detection layer (poll_xxx / tick_xxx) — 純偵測,不改 state
@@ -986,7 +986,7 @@ void io_task(void)
                 /* 目前所有 feedback 都代表「拒絕/失敗」,直接放 fail beep;
                  * 若未來新增其他 feedback 類型(如 "WAIT"),改成 strcmp 分流 */
                 buzzer_fail_pattern();
-                /* ⭐ 通知 fsm_task: buzz EMI 結束,下個 iteration 必須 re-init
+                /*    通知 fsm_task: buzz EMI 結束,下個 iteration 必須 re-init
                  *    MFRC522,否則連續 DENIED 多次會卡死(phantom detect bug) */
                 mfrc522_needs_reinit = 1;
                 PRINTF("[T4 I/O] feedback   → LCD '%s' + WS2812 orange + Buzzer fail beep\r\n", fb_local);
@@ -998,7 +998,7 @@ void io_task(void)
 
                 switch (snapshot) {
                     case ST_UNLOCKED:
-                        /* ⭐ 順序很重要:先做「視覺+動作」回饋(都是 < 1ms 的非阻塞操作),
+                        /*    順序很重要:先做「視覺+動作」回饋(都是 < 1ms 的非阻塞操作),
                          *    再做「聽覺」回饋(buzzer beep 200ms 阻塞)。
                          *    舊順序(beep 先)會讓 servo + LED 等到 200ms 後才反應,
                          *    使用者感覺刷卡 lag。新順序下使用者瞬間看到鎖開、燈變綠,
@@ -1014,7 +1014,7 @@ void io_task(void)
                         delay_ms_walltime(200);
                         buzzer_off();
 
-                        /* ⭐ 通知 fsm_task buzz 剛結束,下個 iteration re-init MFRC522
+                        /*  通知 fsm_task buzz 剛結束,下個 iteration re-init MFRC522
                          *    (跟 fail beep 同樣防 phantom detect) */
                         mfrc522_needs_reinit = 1;
                         PRINTF("[T4 I/O] state=UNLOCKED → LED ON  + Servo 90° + WS2812 green + LCD '%s' + Buzzer beep\r\n", lcd_str);
@@ -1028,7 +1028,7 @@ void io_task(void)
                         break;
                     case ST_ALARM_VIBRATION:
                     case ST_ALARM_TIMEOUT:
-                        /* ⭐ Step 4: 不在這裡 buzzer_on,改由 idle 迴圈跟 WS2812
+                        /*  Step 4: 不在這裡 buzzer_on,改由 idle 迴圈跟 WS2812
                          * 同步做 100ms ON / 100ms OFF beep。理由:持續鳴叫的
                          * buzzer EMI 會打死 MFRC522 SPI,ALARM_VIBRATION 解除
                          * 路徑(刷 valid card)就無法工作。間歇 buzzer 在 OFF
@@ -1040,11 +1040,11 @@ void io_task(void)
         } else {
             l_unlock(&state_lock);
 
-            /* ⭐ ALARM 狀態下用 idle 迴圈做 LED+buzzer 閃爍:5 Hz beep
+            /*    ALARM 狀態下用 idle 迴圈做 LED+buzzer 閃爍:5 Hz beep
              *    state_t 是單 byte volatile,M0+ 上讀取 atomic,無需上鎖
              *    if state 在閃爍中切回 LOCKED/UNLOCKED,fsm_task 會 set
              *    state_changed_flag,下次迴圈頭部就會跳到 state-change 分支
-             *    ⭐ Step 4:buzzer 從持續響改成 100ms ON / 100ms OFF beep。
+             *      Step 4:buzzer 從持續響改成 100ms ON / 100ms OFF beep。
              *      OFF 視窗讓 EMI 消散 → fsm_task 可正常 RFID detection
              *      → ALARM_VIBRATION 才能用刷 valid card 解除。
              *      OFF 視窗開始時設 mfrc522_needs_reinit=1,下個 fsm tick
@@ -1099,7 +1099,7 @@ static void System_Init_All(void)
     EnableIRQ(PORTA_IRQn);
     PRINTF("[INIT] PORTA_IRQn enabled (RFID detection ready)\r\n");
 
-    // ⭐ Step 3b: PTC9 reed switch IRQ
+    //    Step 3b: PTC9 reed switch IRQ
     //    pin_mux.c BOARD_InitPins() 已配 GPIO + pull-up + IRQC=0xB (either edge)
     //    這裡只清開機可能殘留的 ISFR + 開 NVIC vector
     PORTC->ISFR = (1U << REED_PIN);
@@ -1107,16 +1107,16 @@ static void System_Init_All(void)
     PRINTF("[INIT] Reed switch ready (PTC9, either edge, debounce %dms)\r\n",
            DEBOUNCE_MS);
 
-    // ⭐ 初始化 state_lock
+    //   初始化 state_lock
     l_init(&state_lock);
     PRINTF("[INIT] state_lock initialized\r\n");
 
-    // ⭐ Step 2d: 初始化 LCD,顯示開機字串 SHUt(預設 LOCKED)
+    //   Step 2d: 初始化 LCD,顯示開機字串 SHUt(預設 LOCKED)
     init_lcd();
     lcd_display_string("SHUt");
     PRINTF("[INIT] LCD ready, displaying 'SHUt' (LOCKED)\r\n");
 
-    // ⭐ Step 2e-ii: 同時啟用 Buzzer (PTE20) 與 Servo (PTA5)
+    //   Step 2e-ii: 同時啟用 Buzzer (PTE20) 與 Servo (PTA5)
     //   Init 順序:Buzzer 先 (TPM1) → Servo 後 (TPM0)。TPMSRC 共用值相同,
     //   兩者順序無所謂;此處先 Buzzer 是因為它的 fail beep 會臨時改 MOD,
     //   早 Init 讓開機 Buzzer_Init 把 MOD 鎖定到 success 音 (3999) 即可。
@@ -1126,13 +1126,13 @@ static void System_Init_All(void)
     Servo_Init();
     PRINTF("[INIT] Servo ready (PTA5/TPM0_CH2, 50Hz), position 0° (LOCKED)\r\n");
 
-    // ⭐ WS2812B 序列 LED (PTE3,單顆)
+    //    WS2812B 序列 LED (PTE3,單顆)
     //    開機顯示 LOCKED 紅色 (跟 system_state = ST_LOCKED 同步)
     ws2812_init();
     ws2812_atomic_set(COLOR_LOCKED);
     PRINTF("[INIT] WS2812B ready (PTE3 GPIO bit-bang), color=LOCKED red\r\n");
 
-    // ⭐ Step 4: I2C0 + MMA8451Q transient detection
+    //    Step 4: I2C0 + MMA8451Q transient detection
     //    PTE24/25 走 I2C0 (ALT5),手動 mux + clock gate(沿用 IMU standalone test)
     //    PTC5 INT1 IRQ pin_mux.c 已配 (falling edge),這裡清 ISFR;
     //    PORTC_PORTD_IRQn 已在 reed switch 段 EnableIRQ,不重複呼叫

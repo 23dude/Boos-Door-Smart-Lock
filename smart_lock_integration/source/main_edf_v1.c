@@ -197,12 +197,12 @@ typedef enum {
     ST_ALARM_TIMEOUT,
 } state_t;
 
-// ⭐ 受 state_lock 保護的共享資源
+//   受 state_lock 保護的共享資源
 volatile state_t  system_state         = ST_LOCKED;
 volatile uint8_t  state_changed_flag   = 0;
 lock_t            state_lock;             /* l_init 在 main 裡呼叫 */
 
-// ⭐ 暫態 feedback 訊息(也由 state_lock 保護)
+//   暫態 feedback 訊息(也由 state_lock 保護)
 //   用途:DENIED 等不改 state 但要在 LCD 短暫顯示文字的場景
 //   生命週期:fsm_task 設 → io_task 讀並顯示 → 下次 state 變動時 LCD 自動切回 state 字串
 volatile char     feedback_msg[5]      = { 0, 0, 0, 0, 0 };  /* 4 char + null */
@@ -425,7 +425,7 @@ static const char *state_to_lcd_string(state_t s)
 }
 
 // =====================================================================
-// ⭐ Writer pattern: 寫 system_state 必須走這個 helper
+//   Writer pattern: 寫 system_state 必須走這個 helper
 // =====================================================================
 static void fsm_set_state(state_t new_state)
 {
@@ -435,7 +435,7 @@ static void fsm_set_state(state_t new_state)
     l_unlock(&state_lock);
 }
 
-// ⭐ 送暫態 feedback 訊息 (不改 system_state,只在 LCD 短暫顯示)
+//   送暫態 feedback 訊息 (不改 system_state,只在 LCD 短暫顯示)
 //   msg 必須是 4 字元字串(如 "FAIL")
 static void fsm_signal_feedback(const char *msg)
 {
@@ -473,7 +473,7 @@ void fft_task(void)
 }
 
 // Task 3: FSM (Writer)
-// ⭐ Step 3: fsm_task 為 EDF RT task。每次被叫到從頭跑、跑完即 return,
+//    Step 3: fsm_task 為 EDF RT task。每次被叫到從頭跑、跑完即 return,
 //    末尾呼叫 process_rt_create 自我重新註冊(固定步伐:next_start = last_start + 10ms)。
 //    fsm_last_start 由 main() 在 process_rt_create 前初始化。
 realtime_t fsm_last_start = { 0, 0 };
@@ -740,7 +740,7 @@ static void System_Init_All(void)
     EnableIRQ(PORTA_IRQn);
     PRINTF("[INIT] PORTA_IRQn enabled (RFID detection ready)\r\n");
 
-    // ⭐ Step 3: Reed Switch (PTC9) 硬體初始化
+    //   Step 3: Reed Switch (PTC9) 硬體初始化
     //   ALT1 = GPIO + Pull-Up enabled + Pull select up + IRQC = 0xB (either edge)
     //   對齊 reed switch standalone test V3 配置
     SIM->SCGC5 |= SIM_SCGC5_PORTC_MASK;
@@ -754,20 +754,20 @@ static void System_Init_All(void)
     PRINTF("[INIT] PTC%u Reed Switch ready (pull-up, either edge IRQ)\r\n",
            (unsigned)REED_PIN);
 
-    // ⭐ 初始化 state_lock
+    //   初始化 state_lock
     l_init(&state_lock);
     PRINTF("[INIT] state_lock initialized\r\n");
 
-    // ⭐ Step 2d: 初始化 LCD,顯示開機字串 SHUt(預設 LOCKED)
+    //   Step 2d: 初始化 LCD,顯示開機字串 SHUt(預設 LOCKED)
     init_lcd();
     lcd_display_string("SHUt");
     PRINTF("[INIT] LCD ready, displaying 'SHUt' (LOCKED)\r\n");
 
-    // ⭐ Step 2e-i: 初始化 Servo,鎖門位置 0°
+    //   Step 2e-i: 初始化 Servo,鎖門位置 0°
     Servo_Init();
     PRINTF("[INIT] Servo ready, position 0° (LOCKED)\r\n");
 
-    // ⭐ Step 2e-ii: 初始化 Buzzer (PTA12 / TPM1_CH0),預設靜音
+    //   Step 2e-ii: 初始化 Buzzer (PTA12 / TPM1_CH0),預設靜音
     Buzzer_Init();
     PRINTF("[INIT] Buzzer ready (TPM1 PWM running, MUX=GPIO low → silent)\r\n");
 }

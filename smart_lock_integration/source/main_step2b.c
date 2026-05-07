@@ -273,7 +273,7 @@ void fsm_task(void)
                                HEX_HI(uid[2]), HEX_LO(uid[2]),
                                HEX_HI(uid[3]), HEX_LO(uid[3]));
 
-                        // ⭐ 認證 + state transition
+                        //    認證 + state transition
                         if (is_authorized(uid)) {
                             PRINTF("  [AUTH] PASS  → ST_UNLOCKED\r\n");
                             system_state = ST_UNLOCKED;

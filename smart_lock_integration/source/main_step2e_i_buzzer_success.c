@@ -165,12 +165,12 @@ typedef enum {
     ST_ALARM_TIMEOUT,
 } state_t;
 
-// ⭐ 受 state_lock 保護的共享資源
+//    受 state_lock 保護的共享資源
 volatile state_t  system_state         = ST_LOCKED;
 volatile uint8_t  state_changed_flag   = 0;
 lock_t            state_lock;             /* l_init 在 main 裡呼叫 */
 
-// ⭐ 暫態 feedback 訊息(也由 state_lock 保護)
+//   暫態 feedback 訊息(也由 state_lock 保護)
 //   用途:DENIED 等不改 state 但要在 LCD 短暫顯示文字的場景
 //   生命週期:fsm_task 設 → io_task 讀並顯示 → 下次 state 變動時 LCD 自動切回 state 字串
 volatile char     feedback_msg[5]      = { 0, 0, 0, 0, 0 };  /* 4 char + null */
@@ -373,7 +373,7 @@ static const char *state_to_lcd_string(state_t s)
 }
 
 // =====================================================================
-// ⭐ Writer pattern: 寫 system_state 必須走這個 helper
+//    Writer pattern: 寫 system_state 必須走這個 helper
 // =====================================================================
 static void fsm_set_state(state_t new_state)
 {
@@ -383,7 +383,7 @@ static void fsm_set_state(state_t new_state)
     l_unlock(&state_lock);
 }
 
-// ⭐ 送暫態 feedback 訊息 (不改 system_state,只在 LCD 短暫顯示)
+//   送暫態 feedback 訊息 (不改 system_state,只在 LCD 短暫顯示)
 //   msg 必須是 4 字元字串(如 "FAIL")
 static void fsm_signal_feedback(const char *msg)
 {
@@ -478,10 +478,10 @@ void fsm_task(void)
 
                         if (is_authorized(uid)) {
                             PRINTF("  [AUTH] PASS  → ST_UNLOCKED\r\n");
-                            fsm_set_state(ST_UNLOCKED);   // ⭐ 走 Writer pattern
+                            fsm_set_state(ST_UNLOCKED);   //    走 Writer pattern
                         } else {
                             PRINTF("  [AUTH] DENIED → LCD show 'FAIL'\r\n");
-                            fsm_signal_feedback("FAIL");  // ⭐ 暫態訊息,不改 state
+                            fsm_signal_feedback("FAIL");  //    暫態訊息,不改 state
                             // 卡 B 離場時 fsm_set_state(ST_LOCKED) 會自動把 LCD 切回 SHUt
                         }
 
@@ -505,9 +505,9 @@ void fsm_task(void)
                        HEX_HI(last_uid[3]), HEX_LO(last_uid[3]));
                 last_uid_valid = 0;
                 polls_since_detection = 0;
-                fsm_set_state(ST_LOCKED);   // ⭐ 走 Writer pattern
+                fsm_set_state(ST_LOCKED);   //    走 Writer pattern
 
-                // ⭐ Buzzer EMI/brownout 可能讓 MFRC522 antenna/IRQ 失效;
+                //    Buzzer EMI/brownout 可能讓 MFRC522 antenna/IRQ 失效;
                 //    在每次 LOCKED 轉換時強制重新初始化以恢復偵測能力
                 MFRC522_Init_Minimal();
                 PORTA->ISFR = (1U << 13);   /* 清掉 buzz 期間累積的 false flag */
@@ -624,16 +624,16 @@ static void System_Init_All(void)
     EnableIRQ(PORTA_IRQn);
     PRINTF("[INIT] PORTA_IRQn enabled (RFID detection ready)\r\n");
 
-    // ⭐ 初始化 state_lock
+    //    初始化 state_lock
     l_init(&state_lock);
     PRINTF("[INIT] state_lock initialized\r\n");
 
-    // ⭐ Step 2d: 初始化 LCD,顯示開機字串 SHUt(預設 LOCKED)
+    //    Step 2d: 初始化 LCD,顯示開機字串 SHUt(預設 LOCKED)
     init_lcd();
     lcd_display_string("SHUt");
     PRINTF("[INIT] LCD ready, displaying 'SHUt' (LOCKED)\r\n");
 
-    // ⭐ Buzzer 測試 (servo 暫時停用,buzzer 從 PTA12 搬到 PTE20)
+    //    Buzzer 測試 (servo 暫時停用,buzzer 從 PTA12 搬到 PTE20)
     Buzzer_Init();
     PRINTF("[INIT] Buzzer ready (PTE20/TPM1_CH0, 2kHz), silent at boot\r\n");
 }

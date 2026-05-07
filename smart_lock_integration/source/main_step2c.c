@@ -62,7 +62,7 @@ typedef enum {
     ST_ALARM_TIMEOUT,
 } state_t;
 
-// ⭐ 受 state_lock 保護的共享資源
+//   受 state_lock 保護的共享資源
 volatile state_t  system_state         = ST_LOCKED;
 volatile uint8_t  state_changed_flag   = 0;
 lock_t            state_lock;             /* l_init 在 main 裡呼叫 */
@@ -204,7 +204,7 @@ static uint8_t MFRC522_AntiColl(uint8_t *uid)
 }
 
 // =====================================================================
-// ⭐ Writer pattern: 寫 system_state 必須走這個 helper
+//    Writer pattern: 寫 system_state 必須走這個 helper
 // =====================================================================
 static void fsm_set_state(state_t new_state)
 {
@@ -295,7 +295,7 @@ void fsm_task(void)
 
                         if (is_authorized(uid)) {
                             PRINTF("  [AUTH] PASS  → ST_UNLOCKED\r\n");
-                            fsm_set_state(ST_UNLOCKED);   // ⭐ 走 Writer pattern
+                            fsm_set_state(ST_UNLOCKED);   //   走 Writer pattern
                         } else {
                             PRINTF("  [AUTH] DENIED → state stays ST_LOCKED\r\n");
                             // 不需 fsm_set_state(LOCKED) — state 本來就是 LOCKED
@@ -320,7 +320,7 @@ void fsm_task(void)
                        HEX_HI(last_uid[2]), HEX_LO(last_uid[2]),
                        HEX_HI(last_uid[3]), HEX_LO(last_uid[3]));
                 last_uid_valid = 0;
-                fsm_set_state(ST_LOCKED);   // ⭐ 走 Writer pattern
+                fsm_set_state(ST_LOCKED);   //    走 Writer pattern
             }
         }
     }
@@ -396,7 +396,7 @@ static void System_Init_All(void)
     EnableIRQ(PORTA_IRQn);
     PRINTF("[INIT] PORTA_IRQn enabled (RFID detection ready)\r\n");
 
-    // ⭐ 初始化 state_lock
+    //    初始化 state_lock
     l_init(&state_lock);
     PRINTF("[INIT] state_lock initialized\r\n");
 }

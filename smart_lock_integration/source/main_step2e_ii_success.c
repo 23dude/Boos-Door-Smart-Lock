@@ -186,12 +186,12 @@ typedef enum {
     ST_ALARM_TIMEOUT,
 } state_t;
 
-// ⭐ 受 state_lock 保護的共享資源
+//    受 state_lock 保護的共享資源
 volatile state_t  system_state         = ST_LOCKED;
 volatile uint8_t  state_changed_flag   = 0;
 lock_t            state_lock;             /* l_init 在 main 裡呼叫 */
 
-// ⭐ 暫態 feedback 訊息(也由 state_lock 保護)
+//  暫態 feedback 訊息(也由 state_lock 保護)
 //   用途:DENIED 等不改 state 但要在 LCD 短暫顯示文字的場景
 //   生命週期:fsm_task 設 → io_task 讀並顯示 → 下次 state 變動時 LCD 自動切回 state 字串
 volatile char     feedback_msg[5]      = { 0, 0, 0, 0, 0 };  /* 4 char + null */
@@ -233,7 +233,7 @@ static inline char hex_nibble(uint8_t n) {
 // =====================================================================
 volatile uint8_t rfid_detected_flag = 0;
 
-// ⭐ Step 2e-ii: io_task → fsm_task 通知。buzzer 播完後,fsm_task 必須
+//   Step 2e-ii: io_task → fsm_task 通知。buzzer 播完後,fsm_task 必須
 //   立刻 re-init MFRC522,避免 EMI 期間 SPI 被打壞、留下 phantom detect
 //   狀態(連續 DENIED 卡住的根因)
 volatile uint8_t mfrc522_needs_reinit = 0;
@@ -404,7 +404,7 @@ static const char *state_to_lcd_string(state_t s)
 }
 
 // =====================================================================
-// ⭐ Writer pattern: 寫 system_state 必須走這個 helper
+//    Writer pattern: 寫 system_state 必須走這個 helper
 // =====================================================================
 static void fsm_set_state(state_t new_state)
 {
@@ -414,7 +414,7 @@ static void fsm_set_state(state_t new_state)
     l_unlock(&state_lock);
 }
 
-// ⭐ 送暫態 feedback 訊息 (不改 system_state,只在 LCD 短暫顯示)
+//   送暫態 feedback 訊息 (不改 system_state,只在 LCD 短暫顯示)
 //   msg 必須是 4 字元字串(如 "FAIL")
 static void fsm_signal_feedback(const char *msg)
 {
@@ -473,7 +473,7 @@ void fsm_task(void)
     }
 
     while (1) {
-        // ⭐ Step 2e-ii: 如果 io_task 剛播完 buzzer,先 re-init MFRC522
+        //   Step 2e-ii: 如果 io_task 剛播完 buzzer,先 re-init MFRC522
         //   把 buzz EMI 期間可能打壞的 antenna / IRQ enable / 命令引擎
         //   狀態刷掉,避免 phantom detection 卡住 polls_since_detection
         if (mfrc522_needs_reinit) {
@@ -520,10 +520,10 @@ void fsm_task(void)
 
                         if (is_authorized(uid)) {
                             PRINTF("  [AUTH] PASS  → ST_UNLOCKED\r\n");
-                            fsm_set_state(ST_UNLOCKED);   // ⭐ 走 Writer pattern
+                            fsm_set_state(ST_UNLOCKED);   //    走 Writer pattern
                         } else {
                             PRINTF("  [AUTH] DENIED → LCD show 'FAIL'\r\n");
-                            fsm_signal_feedback("FAIL");  // ⭐ 暫態訊息,不改 state
+                            fsm_signal_feedback("FAIL");  //    暫態訊息,不改 state
                             // 卡 B 離場時 fsm_set_state(ST_LOCKED) 會自動把 LCD 切回 SHUt
                         }
 
@@ -547,9 +547,9 @@ void fsm_task(void)
                        HEX_HI(last_uid[3]), HEX_LO(last_uid[3]));
                 last_uid_valid = 0;
                 polls_since_detection = 0;
-                fsm_set_state(ST_LOCKED);   // ⭐ 走 Writer pattern
+                fsm_set_state(ST_LOCKED);   //    走 Writer pattern
 
-                // ⭐ Buzzer EMI/brownout 可能讓 MFRC522 antenna/IRQ 失效;
+                //    Buzzer EMI/brownout 可能讓 MFRC522 antenna/IRQ 失效;
                 //    在每次 LOCKED 轉換時強制重新初始化以恢復偵測能力
                 MFRC522_Init_Minimal();
                 PORTA->ISFR = (1U << 13);   /* 清掉 buzz 期間累積的 false flag */
@@ -597,7 +597,7 @@ void io_task(void)
                 /* 目前所有 feedback 都代表「拒絕/失敗」,直接放 fail beep;
                  * 若未來新增其他 feedback 類型(如 "WAIT"),改成 strcmp 分流 */
                 buzzer_fail_pattern();
-                /* ⭐ 通知 fsm_task: buzz EMI 結束,下個 iteration 必須 re-init
+                /*    通知 fsm_task: buzz EMI 結束,下個 iteration 必須 re-init
                  *    MFRC522,否則連續 DENIED 多次會卡死(phantom detect bug) */
                 mfrc522_needs_reinit = 1;
                 PRINTF("[T4 I/O] feedback   → LCD '%s' + Buzzer fail beep (LED unchanged)\r\n", fb_local);
@@ -616,7 +616,7 @@ void io_task(void)
                         for (volatile uint32_t i = 0; i < 125000U; i++) { }
                         buzzer_off();
                         servo_set(SERVO_POS_UNLOCKED);   /* 90° 開門 */
-                        /* ⭐ 通知 fsm_task buzz 剛結束,下個 iteration re-init MFRC522
+                        /*    通知 fsm_task buzz 剛結束,下個 iteration re-init MFRC522
                          *    (跟 fail beep 同樣防 phantom detect) */
                         mfrc522_needs_reinit = 1;
                         PRINTF("[T4 I/O] state=UNLOCKED → LED ON  + LCD '%s' + Buzzer beep + Servo 90°\r\n", lcd_str);
@@ -675,16 +675,16 @@ static void System_Init_All(void)
     EnableIRQ(PORTA_IRQn);
     PRINTF("[INIT] PORTA_IRQn enabled (RFID detection ready)\r\n");
 
-    // ⭐ 初始化 state_lock
+    //    初始化 state_lock
     l_init(&state_lock);
     PRINTF("[INIT] state_lock initialized\r\n");
 
-    // ⭐ Step 2d: 初始化 LCD,顯示開機字串 SHUt(預設 LOCKED)
+    //    Step 2d: 初始化 LCD,顯示開機字串 SHUt(預設 LOCKED)
     init_lcd();
     lcd_display_string("SHUt");
     PRINTF("[INIT] LCD ready, displaying 'SHUt' (LOCKED)\r\n");
 
-    // ⭐ Step 2e-ii: 同時啟用 Buzzer (PTE20) 與 Servo (PTA5)
+    //   Step 2e-ii: 同時啟用 Buzzer (PTE20) 與 Servo (PTA5)
     //   Init 順序:Buzzer 先 (TPM1) → Servo 後 (TPM0)。TPMSRC 共用值相同,
     //   兩者順序無所謂;此處先 Buzzer 是因為它的 fail beep 會臨時改 MOD,
     //   早 Init 讓開機 Buzzer_Init 把 MOD 鎖定到 success 音 (3999) 即可。
