@@ -250,7 +250,7 @@ flowchart TB
 
 **Pin allocation rationale.** Interrupt-driven sensors go to Port A/C; SPI signals are fixed to Port D by hardware; PWM outputs need a TPM-capable pin on Port A; simple outputs go to Port E.
 
-Placing RFID IRQ (PTA13) on Port A gives it a **dedicated interrupt vector** (`PORTA_IRQHandler`), while reed switch (PTC9) and IMU interrupt (PTC5) share Port C's vector (`PORTC_PORTD_IRQHandler`) — the hardware routes them automatically with no software ISFR check needed for RFID. Servo and buzzer use **separate TPM modules** (TPM0 and TPM1) because all channels within one TPM share a single frequency register, making it impossible to run 50 Hz and 2 kHz simultaneously from the same module. The LED strip goes on Port E precisely because Port E has no interrupt support, freeing the scarcer A/C pins for sensors.
+RFID IRQ (PTA13) goes on Port A for its **dedicated interrupt vector** (`PORTA_IRQHandler`), so RFID needs no ISFR check. Reed switch (PTC9) and IMU INT (PTC5) share Port C's vector (`PORTC_PORTD_IRQHandler`). Servo (50 Hz) and buzzer (2 kHz) need **separate TPM modules** (TPM0, TPM1) because all channels in one TPM share one frequency register. LED strip goes on Port E because Port E has no interrupts, freeing scarcer A/C pins for sensors.
 
 **Power domains:**
 
