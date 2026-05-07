@@ -142,9 +142,7 @@ LOW reads = door closed).
 
 ## Source File Map
 
-Active source files in `smart_lock_integration/source/`. Other `main_step*.c`
-files are development snapshots, kept for reference and excluded from build
-via `.cproject`.
+Active source files in `smart_lock_integration/source/`.
 
 | File | Role |
 |------|------|
