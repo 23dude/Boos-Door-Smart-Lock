@@ -454,19 +454,13 @@ Every step's source snapshot is preserved in the repo at `smart_lock_integration
 
 | Step | What was added | Key challenge / pass criterion |
 |------|---------------|-------------------------------|
-| **1** | EDF scheduler + 2-task skeleton | `fsm_task` promoted on time each 10 ms tick; no deadline miss |
-| **2a–c** | RFID auth flow wired into FSM | Valid card → `ST_UNLOCKED`; invalid card → DENIED feedback; distinct UIDs confirmed |
-| **2d** | LCD integrated into `io_task` | `init_lcd()` on boot displays "SHUt"; `io_task` maps state → "SHUt" / "OPEn" / "FAIL" in real time |
-| **2e-i** | Servo (PTA5) + buzzer (PTE20) integrated separately | Servo reaches 0°/90° reliably; buzzer EMI corrupts MFRC522 SPI → fixed with deferred re-init after buzz |
-| **2e-ii** | Servo + buzzer + RFID coexisting | Phantom detects and AntiColl timeouts during buzzer ON eliminated |
-| **2e-iii** | WS2812B LED strip (Lab 2 ASM ported to 48 MHz) | 2-LED daisy chain shows correct colors; ALARM 5 Hz flash works |
-| **3a** | `fsm_task` work-time profiled → EDF period set to 10 ms | Bimodal work-time distribution measured; PIT LDVAL 1.6× offset corrected |
-| **3b** | Reed switch (PTC9) door-close detection | `ST_UNLOCKED` → `ST_LOCKED` on door close; 20 ms debounce eliminates spurious edges |
-| **3c** | `ST_ALARM_TIMEOUT` (door open > 5 s) | Alarm triggers reliably; buzzer EMI floods reed IRQ → polling fallback confirms door closed |
-| **4** | `ST_ALARM_VIBRATION` (MMA8451Q hardware transient) | 5 Hz beep creates SPI window for card dismissal; grace period + lockout prevents false re-triggers |
-| **5** | FSM refactored to detection / handler / entry-action layers | Behavior 100% equivalent; transition logic centralized in one table |
-| **6** | Dummy tasks removed; busy-loop delays → wall-clock delays | Timing no longer depends on iteration-count calibration |
-| **7** | `cv_wait` replaces polling in `io_task` | `io_task` consumes 0% CPU while idle; `fsm_task` scheduled with sub-µs latency via TFLG1 polling loop |
+| **1** | EDF scheduler + 2-task skeleton | 10 ms tick on time; no deadline miss |
+| **2** | RFID + LCD + servo + buzzer + WS2812B into FSM | Valid → `ST_UNLOCKED`; LCD `SHUt`/`OPEn`/`FAIL` live; servo 0° / 90°; ALARM 5 Hz flash; buzzer EMI corrupts SPI → deferred MFRC522 re-init |
+| **3** | EDF period tuned, reed-switch close detect, `ST_ALARM_TIMEOUT` | Bimodal work-time → 10 ms period (PIT LDVAL 1.6× offset fixed); 20 ms debounce; buzzer EMI floods reed IRQ → polling fallback |
+| **4** | `ST_ALARM_VIBRATION` (MMA8451Q transient) | 5 Hz beep gives SPI window for dismissal; grace + lockout blocks re-triggers |
+| **5** | FSM split into detection / handler / entry-action | Behavior unchanged; transitions centralized in one table |
+| **6** | Dummy tasks removed; busy-loop → wall-clock delays | Timing no longer depends on iteration calibration |
+| **7** | `cv_wait` replaces polling in `io_task` | `io_task` 0% CPU idle; `fsm_task` sub-µs latency via TFLG1 poll |
 
 ## Key Challenges
 
