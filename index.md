@@ -483,7 +483,7 @@ The FSM, concurrency architecture, and hardware integration were written entirel
 We referenced the following official resources:
 
 - **NXP MCUXpresso SDK** — driver examples: `slcd` (onboard LCD), `spi_polling_b2b_transfer_master` (MFRC522 RFID), `i2c_read_accel_value_transfer` (onboard IMU)
-- **ECE 3140 Course Materials** — round-robin / EDF scheduler (`process.{c,h}`, `realtime.h`, `3140_concur.{c,h}`, `3140.s`), blocking lock (`lock_blocking.c`, `lock.h`), and WS2812 bit-bang assembly (`ws2812.{c,h}`, `ws2812_lowlevel.s`) adapted from Labs 2–5
+- **ECE 3140 Labs** — round-robin / EDF scheduler (`process.{c,h}`, `realtime.h`, `3140_concur.{c,h}`, `3140.s`), blocking lock (`lock_blocking.c`, `lock.h`), and WS2812 bit-bang assembly (`ws2812.{c,h}`, `ws2812_lowlevel.s`) adapted from Labs 2–5
 
 ## Work Distribution
 Yi-Chia Wu (yw2839) took the lead on implementing the finite state machine (FSM) logic, concurrency architecture, and hardware assembly, including sensor integration and debugging. Jason Xu (jx393) focused on website design and polish, video production, and creating diagrams for the documentation. We met in person regularly to test hardware, record the project video, and discuss the overall presentation.
