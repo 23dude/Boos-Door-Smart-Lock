@@ -117,8 +117,6 @@ The system uses two ISRs that capture hardware events as atomic flag-sets, and t
 | **`PORTA_IRQHandler`** | MFRC522 IRQ pin falling edge (PTA13) | Sets `rfid_detected_flag`; clears ISFR; exits immediately |
 | **`PORTC_PORTD_IRQHandler`** | Reed switch either-edge (PTC9) **or** IMU INT1 falling (PTC5) | Sets `door_event_flag` or `vibration_flag` respectively; each source clears only its own ISFR bit |
 
-Neither ISR reads SPI or I2C — all protocol work happens in task context to keep interrupt latency under 1 µs.
-
 **Tasks:**
 
 | Task | Scheduling | Role |
